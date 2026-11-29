@@ -337,11 +337,17 @@ if (identity) {
     }
   }
 
-  function logout() {
-    clearStoredSession();
-    passwordInput.value = '';
-    lock('You have signed out.');
-  }
+  
+
+function logout() {
+  document.dispatchEvent(
+    new CustomEvent('pos:logout')
+  );
+
+  clearStoredSession();
+  passwordInput.value = '';
+  lock('You have signed out.');
+}
 
   async function login(email, password) {
     const response = await fetch(
