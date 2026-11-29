@@ -2247,6 +2247,63 @@ selectedSaleCustomer = null;
 // SALE RETURNS
 // --------------------------------------------------
 
+async function deleteSale(id) {
+  const auth = getAuth();
+
+  if (!auth || !["owner", "manager"].includes(
+    String(auth.role || "").toLowerCase()
+  )) {
+    return toast("Only the owner or manager can delete sales.");
+  }
+
+  if (!navigator.onLine) {
+    return toast("Connect to the internet before deleting a sale.");
+  }
+
+  const sale = db.sales.find(
+    item => item.id === id && item.localOnly !== true
+  );
+
+  if (!sale) {
+    return toast("Cloud sale not found.");
+  }
+
+  const confirmed = confirm(
+    `DELETE INCORRECT SALE?\n\n` +
+    `Receipt: ${sale.receipt}\n` +
+    `Total: ${money(sale.total)}\n` +
+    `Recorded paid: ${money(sale.paid)}\n` +
+    `Balance: ${money(sale.balance)}\n\n` +
+    `This permanently deletes this sale and its recorded amounts. ` +
+    `The stock deducted by this sale will be restored.\n\n` +
+    `This cannot be undone. Continue?`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const result = await cloudRequest(
+      `sales/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE"
+      }
+    );
+
+    await Promise.all([
+      loadCloudSales(true),
+      loadCloudProducts(true)
+    ]);
+
+    render();
+
+    toast(result.message || "Sale deleted successfully.");
+
+  } catch (error) {
+    console.error("Sale deletion failed:", error);
+    toast(error.message || "Could not delete sale.");
+  }
+}
+
 async function returnSale(id) {
   const auth = getAuth();
 
