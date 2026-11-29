@@ -1786,12 +1786,30 @@ router.post("/sales", async (req, res) => {
 
     for (const [productId, quantity] of [...quantities.entries()].sort()) {
       const result = await client.query(
-       `SELECT id, name, sku, selling_price, cost, quantity
-         FROM products
-         WHERE id = $1 AND shop_id = $2
-         FOR UPDATE`,
-        [productId, req.shopId]
-      );
+  `SELECT
+     p.id,
+     p.name,
+     p.sku,
+     p.selling_price,
+     p.quantity,
+     COALESCE(
+       (
+         SELECT
+           SUM(sm.quantity * sm.unit_cost) /
+           NULLIF(SUM(sm.quantity), 0)
+         FROM stock_movements sm
+         WHERE sm.product_id = p.id
+           AND sm.shop_id = p.shop_id
+           AND sm.movement_type = 'purchase'
+           AND sm.unit_cost IS NOT NULL
+       ),
+       0
+     ) AS cost
+   FROM products p
+   WHERE p.id = $1 AND p.shop_id = $2
+   FOR UPDATE`,
+  [productId, req.shopId]
+);
 
       if (!result.rows.length) {
         throw new Error("A product in this sale was not found.");
