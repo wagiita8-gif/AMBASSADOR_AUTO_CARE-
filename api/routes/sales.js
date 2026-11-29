@@ -158,6 +158,12 @@ CREATE INDEX IF NOT EXISTS idx_sale_edit_audit_sale
     CREATE INDEX IF NOT EXISTS idx_customer_payment_allocations_sale
       ON customer_payment_allocations(sale_id);
   `);
+    await pool.query(`
+    ALTER TABLE stock_movements
+    ALTER COLUMN quantity
+    TYPE NUMERIC(12,3)
+    USING quantity::NUMERIC(12,3);
+  `);
 }
 router.post("/sales/:saleId/returns", async (req, res) => {
   if (!["owner", "manager"].includes(req.shopRole)) {
