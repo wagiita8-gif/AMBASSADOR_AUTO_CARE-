@@ -2934,25 +2934,56 @@ DEMO RECEIPT — NOT A TAX INVOICE
 // --------------------------------------------------
 
 function renderSaleProducts() {
-  const q = ($('saleSearch')?.value || '').toLowerCase().trim();
+  const search = $('saleSearch');
+  const container = $('saleProducts');
+
+  const q = (search?.value || '').toLowerCase().trim();
+
+  if (!q) {
+    container.innerHTML = `
+      <div class="empty">
+        <b>Find a product to sell</b>
+        <p>Search by product name, SKU or barcode.</p>
+      </div>
+    `;
+    return;
+  }
 
   const list = db.products.filter(p =>
-    (p.name + ' ' + p.sku + ' ' + p.barcode + ' ' + p.category)
-      .toLowerCase()
-      .includes(q)
+    (
+      p.name + ' ' +
+      p.sku + ' ' +
+      p.barcode + ' ' +
+      p.category
+    ).toLowerCase().includes(q)
   );
 
-  $('saleProducts').innerHTML = list.map(p => `
+  container.innerHTML = list.map(p => `
     <div class="productpick">
       <div>
         <b>${esc(p.name)}</b>
-        <small>${esc(p.sku)} ${p.barcode ? '· ' + esc(p.barcode) : ''} · ${p.stock} available · ${money(p.price)}</small>
+        <small>
+          ${esc(p.sku)}
+          ${p.barcode ? ' · ' + esc(p.barcode) : ''}
+          · ${p.stock} available
+          · ${money(p.price)}
+        </small>
       </div>
-      <button class="btn secondary" ${p.stock <= 0 ? 'disabled' : ''} onclick="addToCart('${p.id}')">Add</button>
-    </div>
-  `).join('') || '<div class="empty">No matching products.</div>';
-}
 
+      <button
+        class="btn secondary"
+        ${p.stock <= 0 ? 'disabled' : ''}
+        onclick="addToCart('${p.id}')"
+      >
+        Add
+      </button>
+    </div>
+  `).join('') || `
+    <div class="empty">
+      No matching products found.
+    </div>
+  `;
+}
 function addToCart(id) {
   const p = db.products.find(x => x.id === id);
   const line = cart.find(x => x.id === id);
