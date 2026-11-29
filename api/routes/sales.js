@@ -587,6 +587,169 @@ router.get("/sales/:saleId/returns", async (req, res) => {
     });
   }
 });
+
+router.delete("/sales/:saleId", async (req, res) => {
+  if (!["owner", "manager"].includes(req.shopRole)) {
+    return res.status(403).json({
+      error: "Only the owner or manager can delete sales."
+    });
+  }
+
+  const { saleId } = req.params;
+
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  if (!uuidPattern.test(saleId)) {
+    return res.status(400).json({
+      error: "Invalid sale ID."
+    });
+  }
+
+  const pool = req.app.locals.pool;
+  const client = await pool.connect();
+  let transactionStarted = false;
+
+  try {
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    const saleResult = await client.query(
+      `SELECT *
+       FROM sales
+       WHERE id = $1 AND shop_id = $2
+       FOR UPDATE`,
+      [saleId, req.shopId]
+    );
+
+    if (!saleResult.rows.length) {
+      const error = new Error("Sale not found.");
+      error.status = 404;
+      throw error;
+    }
+
+    const checks = await client.query(
+      `SELECT
+        (SELECT COUNT(*) FROM customer_payment_allocations
+         WHERE sale_id = $1)::int AS payments,
+
+        (SELECT COUNT(*) FROM sale_returns
+         WHERE sale_id = $1)::int AS returns,
+
+        (SELECT COUNT(*) FROM sale_edit_audit
+         WHERE sale_id = $1)::int AS edits`,
+      [saleId]
+    );
+
+    const linked = checks.rows[0];
+
+    if (linked.payments > 0) {
+      const error = new Error(
+        "This sale has linked customer payments. Resolve those first."
+      );
+      error.status = 409;
+      throw error;
+    }
+
+    if (linked.returns > 0) {
+      const error = new Error(
+        "This sale has return records and cannot be deleted."
+      );
+      error.status = 409;
+      throw error;
+    }
+
+    if (linked.edits > 0) {
+      const error = new Error(
+        "This sale has edit history and cannot be deleted."
+      );
+      error.status = 409;
+      throw error;
+    }
+
+    const itemsResult = await client.query(
+      `SELECT product_id, product_name, quantity, unit_price
+       FROM sale_items
+       WHERE sale_id = $1
+       FOR UPDATE`,
+      [saleId]
+    );
+
+    for (const item of itemsResult.rows) {
+      const productResult = await client.query(
+        `SELECT id
+         FROM products
+         WHERE id = $1 AND shop_id = $2
+         FOR UPDATE`,
+        [item.product_id, req.shopId]
+      );
+
+      if (!productResult.rows.length) {
+        const error = new Error(
+          `Product ${item.product_name} could not be found.`
+        );
+        error.status = 409;
+        throw error;
+      }
+
+      // Restore the stock deducted by the incorrect sale.
+      await client.query(
+        `UPDATE products
+         SET quantity = quantity + $1,
+             updated_at = NOW()
+         WHERE id = $2 AND shop_id = $3`,
+        [item.quantity, item.product_id, req.shopId]
+      );
+
+      // Keep an inventory movement record.
+      await client.query(
+        `INSERT INTO stock_movements (
+          shop_id, product_id, user_id,
+          movement_type, quantity, unit_price, notes
+        )
+        VALUES ($1, $2, $3, 'sale_void', $4, $5, $6)`,
+        [
+          req.shopId,
+          item.product_id,
+          req.user.userId,
+          item.quantity,
+          item.unit_price,
+          `Deleted incorrect sale ${saleResult.rows[0].receipt}`
+        ]
+      );
+    }
+
+    // sale_items are deleted automatically through ON DELETE CASCADE.
+    // The sale's total, paid amount and balance disappear with it.
+    await client.query(
+      `DELETE FROM sales
+       WHERE id = $1 AND shop_id = $2`,
+      [saleId, req.shopId]
+    );
+
+    await client.query("COMMIT");
+    transactionStarted = false;
+
+    return res.json({
+      message: "Sale deleted and stock restored successfully."
+    });
+
+  } catch (error) {
+    if (transactionStarted) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
+
+    console.error("Sale deletion failed:", error.message);
+
+    return res.status(error.status || 500).json({
+      error: error.message || "Could not delete sale."
+    });
+
+  } finally {
+    client.release();
+  }
+});
+
 router.get("/sales", async (req, res) => {
   const pool = req.app.locals.pool;
 
