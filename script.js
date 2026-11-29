@@ -305,13 +305,69 @@ async function syncPendingSales() {
   }
 }
 
+
+
 let db = load();
 let cart = [];
 let activeSaleRequestId = null;
 
+// Keep a separate cart for each signed-in account.
+const accountCarts = new Map();
+let activeCartOwnerKey = null;
+
+function getAccountCartKey(auth) {
+  if (!auth) return null;
+
+  const userId =
+    auth.user?.id ||
+    auth.user?.userId ||
+    auth.user?.email;
+
+  if (!userId) return null;
+
+  return `${auth.shopId}:${String(userId).toLowerCase()}`;
+}
+
+function activateAccountCart() {
+  const auth = getAuth();
+  const nextKey = getAccountCartKey(auth);
+
+  if (!nextKey || nextKey === activeCartOwnerKey) {
+    return;
+  }
+
+  // Save the previous account's cart.
+  if (activeCartOwnerKey) {
+    accountCarts.set(
+      activeCartOwnerKey,
+      clone(cart)
+    );
+  }
+
+  // Load only the new account's cart.
+  activeCartOwnerKey = nextKey;
+
+  cart = clone(
+    accountCarts.get(nextKey) || []
+  );
+
+  // Never carry checkout details between accounts.
+  activeSaleRequestId = null;
+
+  selectedSaleCustomerId = '';
+  selectedSaleCustomer = null;
+
+  if ($('discount')) $('discount').value = '0';
+  if ($('amountPaid')) $('amountPaid').value = '';
+  if ($('saleCustomer')) $('saleCustomer').value = '';
+
+  renderCart();
+}
+
 // Preserve the selected customer during cloud refreshes.
 let selectedSaleCustomerId = '';
 let selectedSaleCustomer = null;
+
 const titles = {
   home:'Dashboard',
   products:'Products',
@@ -756,7 +812,30 @@ function startCloudSync() {
   cloudSyncTimer = setInterval(runSync, 5000);
 }
 
+document.addEventListener('pos:logout', () => {
+  if (activeCartOwnerKey) {
+    accountCarts.set(
+      activeCartOwnerKey,
+      clone(cart)
+    );
+  }
+
+  activeCartOwnerKey = null;
+  cart = [];
+
+  activeSaleRequestId = null;
+  selectedSaleCustomerId = '';
+  selectedSaleCustomer = null;
+
+  if ($('discount')) $('discount').value = '0';
+  if ($('amountPaid')) $('amountPaid').value = '';
+  if ($('saleCustomer')) $('saleCustomer').value = '';
+
+  renderCart();
+});
+
 document.addEventListener('pos:authenticated', async () => {
+  activateAccountCart();
   updateConnectionStatus();
 
     await Promise.all([
@@ -3301,9 +3380,16 @@ $('salesRows').innerHTML = db.sales
                 ${
           canEditSales && !s.localOnly
             ? `
-              <button class="mini" onclick="editSale('${s.id}')">Edit</button>
-              <button class="mini" onclick="returnSale('${s.id}')">Return</button>
-              <button class="mini" onclick="viewReturnHistory('${s.id}')">Returns</button>
+<button class="mini" onclick="editSale('${s.id}')">Edit</button>
+<button class="mini" onclick="returnSale('${s.id}')">Return</button>
+<button class="mini" onclick="viewReturnHistory('${s.id}')">Returns</button>
+<button class="mini"
+  onclick="deleteSale('${s.id}')"
+  style="color:#dc2626">
+  Delete
+</button>
+
+              
             `
             : ''
         }
