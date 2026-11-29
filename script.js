@@ -3912,6 +3912,61 @@ async function updateConnectionStatus() {
   }
 }
 
+// --------------------------------------------------
+// VIEW PENDING SALE SYNC ERRORS
+// --------------------------------------------------
+
+const connectionIndicator = $('connection');
+
+if (connectionIndicator) {
+  connectionIndicator.style.cursor = 'pointer';
+
+  connectionIndicator.addEventListener('click', async () => {
+    const auth = getAuth();
+
+    if (!auth) {
+      window.alert('Please sign in first.');
+      return;
+    }
+
+    try {
+      const records = await getQueuedTransactions(auth.shopId);
+
+      const problemSales = records.filter(record =>
+        record.type === 'sale' &&
+        ['pending', 'syncing', 'failed', 'blocked']
+          .includes(record.status)
+      );
+
+      if (!problemSales.length) {
+        window.alert('No pending sales found.');
+        return;
+      }
+
+      const details = problemSales.map((record, index) => {
+        const receipt = record.payload?.receipt || 'Unknown';
+        const error = record.lastError ||
+          'No error recorded yet.';
+
+        return [
+          `SALE ${index + 1}`,
+          `Receipt: ${receipt}`,
+          `Status: ${record.status}`,
+          `Attempts: ${record.attempts || 0}`,
+          `Error: ${error}`
+        ].join('\n');
+      }).join('\n\n------------------\n\n');
+
+      window.alert('SALE SYNC DIAGNOSTICS\n\n' + details);
+
+    } catch (error) {
+      window.alert(
+        'Could not inspect pending sales: ' + error.message
+      );
+    }
+  });
+}
+
 window.addEventListener('online',updateConnectionStatus);
 window.addEventListener('offline',updateConnectionStatus);
 
