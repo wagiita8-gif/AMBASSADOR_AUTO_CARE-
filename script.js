@@ -1118,16 +1118,18 @@ async function createStaffAccount() {
 }
 
 $('addStaffBtn').addEventListener('click', createStaffAccount);
+
 function go(p) {
+  const role = String(getAuth()?.role || '').toLowerCase();
+
   if (
-  p === 'staff' &&
-  !['owner', 'manager'].includes(
-    String(getAuth()?.role || '').toLowerCase()
-  )
-) {
-  toast('You are not authorized to access Staff Management.');
-  return;
+    ['staff', 'reports'].includes(p) &&
+    !['owner', 'manager'].includes(role)
+  ) {
+    toast('You are not authorized to access this section.');
+    return;
   }
+
   if (p !== 'sales') stopCameraScanner();
 
   document.querySelectorAll('.page').forEach(x =>
@@ -1143,6 +1145,12 @@ function go(p) {
   window.scrollTo(0, 0);
 
   if (p === 'sales') renderSaleProducts();
+
+  if (p === 'reports') {
+    if (typeof window.loadAnalytics === 'function') {
+      window.loadAnalytics();
+    }
+  }
 }
 
 document.querySelectorAll('[data-page]').forEach(b =>
