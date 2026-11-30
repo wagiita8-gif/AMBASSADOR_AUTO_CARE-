@@ -37,17 +37,55 @@ async function initializeExpenseTables(pool) {
       description TEXT NOT NULL DEFAULT '',
       amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
       method VARCHAR(40) NOT NULL,
-      expense_date DATE NOT NULL,
+      expense_date DATE,
       status VARCHAR(20) NOT NULL DEFAULT 'active'
         CHECK (status IN ('active', 'voided')),
       request_id UUID NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       voided_at TIMESTAMPTZ,
       voided_by UUID,
-
       CONSTRAINT expenses_shop_request_unique
         UNIQUE (shop_id, request_id)
     );
+
+    ALTER TABLE expenses
+      ADD COLUMN IF NOT EXISTS expense_date DATE;
+
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'expenses'
+          AND column_name = 'date'
+      ) THEN
+        EXECUTE '
+          UPDATE expenses
+          SET expense_date = "date"::date
+          WHERE expense_date IS NULL
+        ';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'expenses'
+          AND column_name = 'created_at'
+      ) THEN
+        EXECUTE '
+          UPDATE expenses
+          SET expense_date = created_at::date
+          WHERE expense_date IS NULL
+        ';
+      END IF;
+
+      UPDATE expenses
+      SET expense_date = CURRENT_DATE
+      WHERE expense_date IS NULL;
+    END $$;
+
+    ALTER TABLE expenses
+      ALTER COLUMN expense_date SET NOT NULL;
 
     CREATE INDEX IF NOT EXISTS idx_expenses_shop_date
       ON expenses(shop_id, expense_date DESC);
