@@ -51,6 +51,19 @@ async function initializeExpenseTables(pool) {
     ALTER TABLE expenses
       ADD COLUMN IF NOT EXISTS expense_date DATE;
 
+    ALTER TABLE expenses
+      ADD COLUMN IF NOT EXISTS status VARCHAR(20);
+
+    UPDATE expenses
+    SET status = 'active'
+    WHERE status IS NULL;
+
+    ALTER TABLE expenses
+      ALTER COLUMN status SET DEFAULT 'active';
+
+    ALTER TABLE expenses
+      ALTER COLUMN status SET NOT NULL;
+
     DO $$
     BEGIN
       IF EXISTS (
