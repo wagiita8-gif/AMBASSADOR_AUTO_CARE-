@@ -987,6 +987,7 @@ document.addEventListener('pos:authenticated', async () => {
     loadCloudSales(),
     loadCloudParties(),
     loadCloudCustomerPayments()
+    loadCloudExpenses()
   ]);
 
   startCloudSync();
