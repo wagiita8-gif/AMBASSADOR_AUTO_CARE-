@@ -52,7 +52,95 @@
 <section class="page" id="page-customers"><div class="pagehead"><div><h1>Customers & Credit</h1><p class="intro">Customer contacts, outstanding credit and payment history.</p></div><button class="btn primary" data-action="add-customer">＋ Add customer</button></div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="card"><div class="statlabel">Total customer credit outstanding</div><div class="statvalue" id="creditTotal">KSh 0</div></div><div class="card"><div class="statlabel">Customers with balances</div><div class="statvalue" id="creditCustomers">0</div></div></div><div class="card tablewrap"><table><thead><tr><th>CUSTOMER</th><th>PHONE</th><th>OPEN CREDIT</th><th>PAID</th><th>BALANCE</th><th>ACTION</th></tr></thead><tbody id="customerRows"></tbody></table></div><div class="card" style="margin-top:13px"><div class="panelhead"><h2>Credit payment history</h2></div><div class="tablewrap"><table><thead><tr><th>DATE</th><th>CUSTOMER</th><th>AMOUNT</th><th>METHOD</th><th>REFERENCE</th></tr></thead><tbody id="creditPaymentRows"></tbody></table></div></div></section>
 <section class="page" id="page-expenses"><div class="pagehead"><div><h1>Expenses & Charges</h1><p class="intro">Record operating costs and recurring shop charges.</p></div><button class="btn primary" data-action="add-expense">＋ Record entry</button></div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="card"><div class="statlabel">Active expenses</div><div class="statvalue" id="expenseTotal">KSh 0</div></div><div class="card"><div class="statlabel">Entries recorded</div><div class="statvalue" id="expenseCount">0</div></div></div><div class="card tablewrap"><table><thead><tr><th>DATE</th><th>TYPE</th><th>CATEGORY</th><th>DESCRIPTION</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="expenseRows"></tbody></table></div></section>
 <section class="page" id="page-cash"><div class="pagehead"><div><h1>Cash Register</h1><p class="intro">Track opening float, cash movements and closing balance.</p></div></div><div class="stats" style="grid-template-columns:repeat(3,1fr)"><div class="card"><div class="statlabel">Register status</div><div class="statvalue" id="cashStatus">Closed</div></div><div class="card"><div class="statlabel">Opening float</div><div class="statvalue" id="cashOpening">KSh 0</div></div><div class="card"><div class="statlabel">Expected cash</div><div class="statvalue" id="cashExpected">KSh 0</div></div></div><div class="toolbar"><button class="btn primary" id="openCash">Open register</button><button class="btn secondary" id="cashIn">Cash in</button><button class="btn secondary" id="cashOut">Cash out</button><button class="btn danger" id="closeCash">Close register</button></div><div class="card tablewrap"><div class="panelhead"><h2>Cash movement history</h2></div><table><thead><tr><th>DATE</th><th>TYPE</th><th>AMOUNT</th><th>NOTE</th></tr></thead><tbody id="cashRows"></tbody></table></div></section>
-<section class="page" id="page-reports"><div class="pagehead"><div><h1>Reports</h1><p class="intro">Summary of local demo records. Estimates are not audited accounts.</p></div><button class="btn secondary" id="exportCsv">Export sales CSV</button></div><div class="stats" style="grid-template-columns:repeat(3,1fr)"><div class="card"><div class="statlabel">Sales total</div><div class="statvalue" id="reportSales">KSh 0</div></div><div class="card"><div class="statlabel">Estimated gross profit</div><div class="statvalue" id="reportProfit">KSh 0</div></div><div class="card"><div class="statlabel">Expenses</div><div class="statvalue" id="reportExpenses">KSh 0</div></div></div><div class="card"><div class="panelhead"><h2>Best-selling products</h2><small>By units sold</small></div><div id="bestSellers"></div></div></section>
+<section class="page" id="page-reports">
+  <div class="pagehead">
+    <div>
+      <h1>Business Analytics</h1>
+      <p class="intro">Live reports from the shop database.</p>
+    </div>
+  </div>
+
+  <div class="card analytics-filter">
+    <label>
+      From
+      <input class="field" type="date" id="analyticsFrom">
+    </label>
+
+    <label>
+      To
+      <input class="field" type="date" id="analyticsTo">
+    </label>
+
+    <button class="btn primary" id="analyticsRefresh">
+      Load report
+    </button>
+
+    <span id="analyticsStatus" class="notice">
+      Choose a reporting period.
+    </span>
+  </div>
+
+  <div class="stats analytics-metrics" id="analyticsCards"></div>
+
+  <div class="stats" style="grid-template-columns:repeat(3,1fr)">
+    <div class="card">
+      <div class="statlabel">Transactions</div>
+      <div class="statvalue" id="analyticsSalesCount">0</div>
+    </div>
+    <div class="card">
+      <div class="statlabel">Products</div>
+      <div class="statvalue" id="analyticsInventoryCount">0</div>
+    </div>
+    <div class="card">
+      <div class="statlabel">Units in stock</div>
+      <div class="statvalue" id="analyticsStockUnits">0</div>
+    </div>
+  </div>
+
+  <div class="card analytics-panel">
+    <div class="panelhead">
+      <h2>Sales trend</h2>
+      <small>Daily revenue</small>
+    </div>
+    <div id="analyticsTrend"></div>
+  </div>
+
+  <div class="twocol analytics-panel">
+    <div class="card">
+      <div class="panelhead">
+        <h2>Payment breakdown</h2>
+      </div>
+      <div id="analyticsPayments"></div>
+    </div>
+
+    <div class="card">
+      <div class="panelhead">
+        <h2>Expenses by category</h2>
+      </div>
+      <div id="analyticsExpenses"></div>
+    </div>
+  </div>
+
+  <div class="twocol analytics-panel">
+    <div class="card">
+      <div class="panelhead">
+        <h2>Best-selling products</h2>
+        <small>Units sold</small>
+      </div>
+      <div id="analyticsBestSellers"></div>
+    </div>
+
+    <div class="card">
+      <div class="panelhead">
+        <h2>Staff performance</h2>
+        <small>Revenue by account</small>
+      </div>
+      <div id="analyticsStaff"></div>
+    </div>
+  </div>
+
+  <div class="notice" id="analyticsProfitNote"></div>
+</section>
 <section class="page" id="page-settings"><div class="pagehead"><div><h1>Settings & Backup</h1><p class="intro">Local prototype settings and data protection.</p></div></div><div class="card"><h2 style="font-size:14px;margin-top:0">Shop profile</h2><div class="formgrid" id="settingsFields"></div><div class="formactions"><button class="btn primary" id="saveSettings">Save settings</button></div></div><div class="card" style="margin-top:13px"><h2 style="font-size:14px;margin-top:0">Local data & backup</h2><p class="notice">Records are stored in this browser/device only. This prototype does not synchronize with the Angular backend or other phones. Export backups regularly.</p><div class="toolbar" style="margin-top:12px"><button class="btn secondary" id="exportBackup">Download JSON backup</button><label class="btn secondary" for="importBackup">Import JSON backup</label><input id="importBackup" type="file" accept="application/json" hidden><button class="btn secondary" id="restoreSample">Restore sample data</button><button class="btn danger" id="clearAll">Delete all local data</button></div><p class="notice">No real M-Pesa, card, bank, tax authority, cloud sync or user authentication connection is active.</p></div></section>
   <section class="page" id="page-staff">
   <div class="pagehead">
