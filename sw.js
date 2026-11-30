@@ -1,7 +1,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'ambassadors-pos-v10-analytics-ui.js';
+const CACHE_NAME = 'ambassadors-pos-v10';
 
 const APP_FILES = [
   './',
