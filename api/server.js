@@ -956,7 +956,13 @@ app.post(
   requireShopRole(["owner", "manager"]),
   async (req, res) => {
     const { shopId } = req.params;
-    const { sku, name, sellingPrice, quantity } = req.body;
+        const {
+      sku,
+      name,
+      sellingPrice,
+      costPrice,
+      quantity
+    } = req.body;
 
     if (
       typeof sku !== "string" ||
@@ -992,21 +998,23 @@ app.post(
 
     try {
       const result = await pool.query(
-        `INSERT INTO products (
+           `INSERT INTO products (
           shop_id,
           sku,
           name,
           selling_price,
+          cost_price,
           quantity
         )
-        VALUES ($1, $2, $3, $4, $5)
+        VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING id, sku, name, selling_price,
-                  quantity, created_at, updated_at`,
+                  cost_price, quantity, created_at, updated_at`,
         [
           shopId,
           sku.trim(),
           name.trim(),
           sellingPrice,
+          costPrice,
           initialQuantity
         ]
       );
@@ -1042,7 +1050,12 @@ app.patch(
   requireShopRole(["owner", "manager"]),
   async (req, res) => {
     const { shopId, productId } = req.params;
-    const { sku, name, sellingPrice } = req.body;
+        const {
+      sku,
+      name,
+      sellingPrice,
+      costPrice
+    } = req.body;
 
     const updates = [];
     const values = [];
@@ -1376,6 +1389,36 @@ app.use(
 
 async function startServer() {
   try {
+        // Ensure every product has a permanent buying-cost field.
+    await pool.query(`
+      ALTER TABLE products
+      ADD COLUMN IF NOT EXISTS cost_price NUMERIC(12,2)
+      NOT NULL DEFAULT 0
+    `);
+
+    // Recover costs from recorded purchase movements where possible.
+    await pool.query(`
+      UPDATE products p
+      SET cost_price = (
+        SELECT
+          SUM(sm.quantity * sm.unit_cost)
+          / NULLIF(SUM(sm.quantity), 0)
+        FROM stock_movements sm
+        WHERE sm.product_id = p.id
+          AND sm.shop_id = p.shop_id
+          AND sm.movement_type = 'purchase'
+          AND sm.unit_cost IS NOT NULL
+      )
+      WHERE p.cost_price = 0
+        AND EXISTS (
+          SELECT 1
+          FROM stock_movements sm
+          WHERE sm.product_id = p.id
+            AND sm.shop_id = p.shop_id
+            AND sm.movement_type = 'purchase'
+            AND sm.unit_cost IS NOT NULL
+        )
+    `);
     await initializeSalesTables(pool);
     await initializePurchaseTables(pool);
     await initializeExpenseTables(pool);
