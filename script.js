@@ -917,6 +917,8 @@ function startCloudSync() {
       // Send saved offline sales first.
       await syncPendingSales();
 
+      // Migrate saved local expenses to the cloud.
+await migrateLocalExpenses();
       // Then refresh shared cloud records.
       await Promise.all([
         loadCloudPurchases(true),
@@ -924,7 +926,8 @@ function startCloudSync() {
         loadCloudProducts(true),
         loadCloudSales(true),
         loadCloudCustomerPayments(true),
-        loadCloudParties(true)
+        loadCloudParties(true),
+        loadCloudExpenses(true)
       ]);
 
       if (document.querySelector('#page-sales')?.classList.contains('active')) {
@@ -986,7 +989,7 @@ document.addEventListener('pos:authenticated', async () => {
     loadCloudProducts(),
     loadCloudSales(),
     loadCloudParties(),
-    loadCloudCustomerPayments()
+    loadCloudCustomerPayments(),
     loadCloudExpenses()
   ]);
 
