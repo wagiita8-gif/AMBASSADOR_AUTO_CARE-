@@ -920,7 +920,8 @@ app.get(
            id,
            sku,
            name,
-           selling_price,
+                      selling_price,
+           cost_price,
            quantity,
            created_at,
            updated_at
