@@ -480,7 +480,9 @@ async function loadCloudProducts(silent = false) {
         price: Number(product.selling_price),
         stock: Number(product.quantity),
         category: existing?.category || 'Other',
-        cost: existing?.cost || 0,
+                cost: Number(product.cost_price) > 0
+          ? Number(product.cost_price)
+          : Number(existing?.cost || 0),
         reorder: existing?.reorder || 5,
         barcode: existing?.barcode || '',
         supplierLinks: existing?.supplierLinks || []
@@ -1326,7 +1328,11 @@ async function productForm(id) {
 
       if (name !== p.name) changes.name = name;
       if (sku !== p.sku) changes.sku = sku;
-      if (price !== Number(p.price)) changes.sellingPrice = price;
+            if (price !== Number(p.price)) changes.sellingPrice = price;
+
+      if (cost !== Number(p.cost) || cost > 0) {
+        changes.costPrice = cost;
+      }
 
       if (Object.keys(changes).length > 0) {
         const response = await fetch(`${url}/${id}`, {
@@ -1367,10 +1373,11 @@ async function productForm(id) {
       const response = await fetch(url, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
+                body: JSON.stringify({
           name,
           sku,
           sellingPrice: price,
+          costPrice: cost,
           quantity: stock
         })
       });
