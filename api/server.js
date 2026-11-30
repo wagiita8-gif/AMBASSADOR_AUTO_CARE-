@@ -1332,6 +1332,27 @@ app.use(
   },
   purchaseRouter
 );
+
+// --------------------------------------------------
+// CLOUD EXPENSE ROUTES
+// --------------------------------------------------
+
+const {
+  router: expenseRouter,
+  initializeExpenseTables
+} = require("./routes/expenses");
+
+app.use(
+  "/api/shops/:shopId",
+  authenticateToken,
+  requireShopRole(["owner", "manager", "staff"]),
+  (req, res, next) => {
+    req.shopId = req.params.shopId;
+    next();
+  },
+  expenseRouter
+);
+
 // --------------------------------------------------
 // SERVER START
 // --------------------------------------------------
@@ -1340,6 +1361,7 @@ async function startServer() {
   try {
     await initializeSalesTables(pool);
     await initializePurchaseTables(pool);
+    await initializeExpenseTables(pool);
 
     app.listen(PORT, () => {
       console.log(
