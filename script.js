@@ -3378,20 +3378,36 @@ $('salesRows').innerHTML = db.sales
   .reverse()
   .map(s => `
     <tr>
-      <td>
-        <b>${esc(s.receipt)}</b>
-        ${s.localOnly ? '<span class="sub">Local only</span>' : ''}
-      </td>
-      <td>${new Date(s.date).toLocaleString()}</td>
-      <td>${esc(s.customerName)}</td>
-      <td>
+        <td>
         ${
           Array.isArray(s.items) && s.items.length
-            ? s.items.map(i =>
-                `<div>
-                  ${esc(i.name)} × ${Number(i.qty || 0)}
-                </div>`
-              ).join('')
+            ? s.items.map(i => {
+                const qty = Number(i.qty || 0);
+                const sellingPrice = Number(i.price || 0);
+                const costPrice = Number(i.cost || 0);
+
+                const profitPerUnit = sellingPrice - costPrice;
+                const totalProfit = profitPerUnit * qty;
+
+                return `
+                  <div style="padding:6px 0;border-bottom:1px solid var(--line)">
+                    <b>${esc(i.name)} × ${qty}</b>
+
+                    <small style="display:block">
+                      Selling price: ${money(sellingPrice)}
+                    </small>
+
+                    <small style="display:block">
+                      Cost price: ${money(costPrice)}
+                    </small>
+
+                    <small style="display:block;color:${profitPerUnit >= 0 ? '#16a34a' : '#dc2626'}">
+                      Profit: ${money(profitPerUnit)} per unit
+                      · ${money(totalProfit)} total
+                    </small>
+                  </div>
+                `;
+              }).join('')
             : '<span class="sub">Product details unavailable</span>'
         }
       </td>
