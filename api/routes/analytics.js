@@ -9,8 +9,8 @@ router.get('/analytics/summary', async (req, res) => {
   const pool = req.app.locals.pool;
   const shopId = req.shopId;
 
-  const from = req.query.from;
-  const to = req.query.to;
+  const from = req.query.from || null;
+  const to = req.query.to || null;
 
   if (
     (from && !DATE_PATTERN.test(from)) ||
@@ -27,138 +27,169 @@ router.get('/analytics/summary', async (req, res) => {
     });
   }
 
+  const startDate = from || new Date().toISOString().slice(0, 10);
+  const endDate = to || startDate;
+
   try {
-    const dateFilter = `
-      AND s.created_at >= COALESCE($2::date, CURRENT_DATE)
-      AND s.created_at < COALESCE($3::date + INTERVAL '1 day',
-                                  CURRENT_DATE + INTERVAL '1 day')
-    `;
+    // SALES TOTALS: one row per sale, no duplicated totals.
+    const salesResult = await pool.query(
+      `SELECT
+         COUNT(*)::int AS sale_count,
+         COALESCE(SUM(total), 0) AS revenue,
+         COALESCE(SUM(paid), 0) AS collected,
+         COALESCE(SUM(balance), 0) AS outstanding
+       FROM sales
+       WHERE shop_id = $1
+         AND created_at >= $2::date
+         AND created_at < $3::date + INTERVAL '1 day'`,
+      [shopId, startDate, endDate]
+    );
 
-    const [
-      salesResult,
-      productsResult,
-      staffResult,
-      creditResult,
-      supplierResult
-    ] = await Promise.all([
+    // ITEM COST AND GROSS PROFIT.
+    const profitResult = await pool.query(
+      `SELECT
+         COALESCE(SUM(
+           CASE WHEN si.unit_cost > 0
+             THEN si.unit_cost * si.quantity
+             ELSE 0 END
+         ), 0) AS known_cost,
 
-      // SALES AND GROSS PROFIT
-      pool.query(
-        `SELECT
-           COUNT(*)::int AS sale_count,
-           COALESCE(SUM(s.total), 0) AS revenue,
-           COALESCE(SUM(s.paid), 0) AS collected,
-           COALESCE(SUM(s.balance), 0) AS outstanding,
-           COALESCE(SUM(
-             CASE
-               WHEN si.unit_cost > 0
-               THEN si.unit_cost * si.quantity
-               ELSE 0
-             END
-           ), 0) AS known_cost,
-           COALESCE(SUM(
-             CASE
-               WHEN si.unit_cost > 0
-               THEN (si.unit_price - si.unit_cost) * si.quantity
-               ELSE 0
-             END
-           ), 0) AS known_gross_profit,
-           COUNT(*) FILTER (
-             WHERE si.unit_cost <= 0
-           )::int AS items_without_cost
-         FROM sales s
-         LEFT JOIN sale_items si ON si.sale_id = s.id
-         WHERE s.shop_id = $1
-           ${dateFilter}`,
-        [shopId, from || null, to || null]
-      ),
+         COALESCE(SUM(
+           CASE WHEN si.unit_cost > 0
+             THEN si.line_total - (si.unit_cost * si.quantity)
+             ELSE 0 END
+         ), 0) AS known_gross_profit,
 
-      // CURRENT STOCK
-      pool.query(
-        `SELECT
-           COUNT(*)::int AS product_count,
-           COALESCE(SUM(p.quantity), 0) AS units_in_stock,
-           COUNT(*) FILTER (
-             WHERE p.quantity <= COALESCE(p.reorder_level, 0)
-           )::int AS low_stock
-         FROM products p
-         WHERE p.shop_id = $1`,
-        [shopId]
-      ),
+         COUNT(*) FILTER (
+           WHERE si.unit_cost IS NULL OR si.unit_cost <= 0
+         )::int AS items_without_cost
 
-      // STAFF SALES PERFORMANCE
-      pool.query(
-        `SELECT
-           u.email,
-           su.role,
-           COUNT(s.id)::int AS sale_count,
-           COALESCE(SUM(s.total), 0) AS revenue
-         FROM shop_users su
-         JOIN users u ON u.id = su.user_id
-         LEFT JOIN sales s
-           ON s.user_id = u.id
-          AND s.shop_id = su.shop_id
-          AND s.created_at >= COALESCE($2::date, CURRENT_DATE)
-          AND s.created_at < COALESCE(
-            $3::date + INTERVAL '1 day',
-            CURRENT_DATE + INTERVAL '1 day'
-          )
-         WHERE su.shop_id = $1
-         GROUP BY u.id, u.email, su.role
-         ORDER BY revenue DESC`,
-        [shopId, from || null, to || null]
-      ),
+       FROM sale_items si
+       JOIN sales s ON s.id = si.sale_id
+       WHERE s.shop_id = $1
+         AND s.created_at >= $2::date
+         AND s.created_at < $3::date + INTERVAL '1 day'`,
+      [shopId, startDate, endDate]
+    );
 
-      // CUSTOMER CREDIT
-      pool.query(
-        `SELECT
-           COUNT(*) FILTER (
-             WHERE balance > 0
-           )::int AS customers_with_balance,
-           COALESCE(SUM(balance), 0) AS outstanding_credit
-         FROM sales
-         WHERE shop_id = $1
-           AND balance > 0`,
-        [shopId]
-      ),
+    // EXPENSES: exclude voided records.
+    const expensesResult = await pool.query(
+      `SELECT
+         COUNT(*)::int AS expense_count,
+         COALESCE(SUM(amount), 0) AS total_expenses
+       FROM expenses
+       WHERE shop_id = $1
+         AND status = 'active'
+         AND expense_date >= $2::date
+         AND expense_date < $3::date + INTERVAL '1 day'`,
+      [shopId, startDate, endDate]
+    );
 
-      // SUPPLIER BALANCES
-      pool.query(
-        `SELECT
-           COUNT(*) FILTER (
-             WHERE p.balance > 0
-           )::int AS unpaid_invoices,
-           COALESCE(SUM(p.balance), 0) AS outstanding_balance
-         FROM purchases p
-         WHERE p.shop_id = $1`,
-        [shopId]
-      )
-    ]);
+    // CURRENT INVENTORY.
+    const inventoryResult = await pool.query(
+      `SELECT
+         COUNT(*)::int AS product_count,
+         COALESCE(SUM(quantity), 0) AS units_in_stock
+       FROM products
+       WHERE shop_id = $1`,
+      [shopId]
+    );
 
-    // BEST SELLING PRODUCTS
+    // STAFF PERFORMANCE.
+    const staffResult = await pool.query(
+      `SELECT
+         u.email,
+         su.role,
+         COUNT(s.id)::int AS sale_count,
+         COALESCE(SUM(s.total), 0) AS revenue
+       FROM shop_users su
+       JOIN users u ON u.id = su.user_id
+       LEFT JOIN sales s
+         ON s.user_id = u.id
+        AND s.shop_id = su.shop_id
+        AND s.created_at >= $2::date
+        AND s.created_at < $3::date + INTERVAL '1 day'
+       WHERE su.shop_id = $1
+       GROUP BY u.id, u.email, su.role
+       ORDER BY revenue DESC`,
+      [shopId, startDate, endDate]
+    );
+
+    // CUSTOMER CREDIT.
+    const creditResult = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (
+           WHERE balance > 0
+         )::int AS sales_with_balance,
+         COALESCE(SUM(balance), 0) AS outstanding_credit
+       FROM sales
+       WHERE shop_id = $1
+         AND balance > 0`,
+      [shopId]
+    );
+
+    // SUPPLIER PURCHASE BALANCES.
+    const supplierResult = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (
+           WHERE balance > 0
+         )::int AS unpaid_invoices,
+         COALESCE(SUM(balance), 0) AS outstanding_balance
+       FROM purchases
+       WHERE shop_id = $1`,
+      [shopId]
+    );
+
+    // BEST SELLING PRODUCTS.
     const bestSellers = await pool.query(
       `SELECT
          si.product_name AS name,
          si.sku,
-         SUM(si.quantity) AS units_sold,
-         SUM(si.line_total) AS sales_value
+         COALESCE(SUM(si.quantity), 0) AS units_sold,
+         COALESCE(SUM(si.line_total), 0) AS sales_value
        FROM sale_items si
        JOIN sales s ON s.id = si.sale_id
        WHERE s.shop_id = $1
-         ${dateFilter}
+         AND s.created_at >= $2::date
+         AND s.created_at < $3::date + INTERVAL '1 day'
        GROUP BY si.product_name, si.sku
        ORDER BY units_sold DESC
        LIMIT 10`,
-      [shopId, from || null, to || null]
+      [shopId, startDate, endDate]
     );
+
+    const sales = salesResult.rows[0];
+    const profit = profitResult.rows[0];
+    const expenses = expensesResult.rows[0];
+
+    const grossProfit = Number(profit.known_gross_profit);
+    const totalExpenses = Number(expenses.total_expenses);
 
     return res.json({
       period: {
-        from: from || new Date().toISOString().slice(0, 10),
-        to: to || new Date().toISOString().slice(0, 10)
+        from: startDate,
+        to: endDate
       },
-      sales: salesResult.rows[0],
-      inventory: productsResult.rows[0],
+
+      sales,
+
+      profit: {
+        knownCost: profit.known_cost,
+        knownGrossProfit: profit.known_gross_profit,
+        itemsWithoutCost: profit.items_without_cost,
+        expenses: expenses.total_expenses,
+        expenseCount: expenses.expense_count,
+        estimatedNetProfit:
+          Number(profit.items_without_cost) === 0
+            ? grossProfit - totalExpenses
+            : null,
+        note:
+          Number(profit.items_without_cost) > 0
+            ? 'Net profit unavailable because some sold items have unknown costs.'
+            : 'Net profit is estimated from recorded item costs and active expenses.'
+      },
+
+      inventory: inventoryResult.rows[0],
       staff: staffResult.rows,
       customerCredit: creditResult.rows[0],
       supplierBalances: supplierResult.rows[0],
@@ -166,7 +197,11 @@ router.get('/analytics/summary', async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Analytics summary failed:', error.message);
+    console.error(
+      'Analytics summary failed:',
+      error.message,
+      error.code
+    );
 
     return res.status(500).json({
       error: 'Could not generate business analytics.'
@@ -175,3 +210,6 @@ router.get('/analytics/summary', async (req, res) => {
 });
 
 module.exports = router;
+
+
+
