@@ -9,6 +9,7 @@ const APP_FILES = [
   './styles.css',
   './auth.js',
   './script.js'
+    './analytics-ui.js',
 ];
 
 self.addEventListener('install', event => {
