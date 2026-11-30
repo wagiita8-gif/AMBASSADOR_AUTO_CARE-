@@ -1098,7 +1098,20 @@ app.patch(
       updates.push(`selling_price = $${index++}`);
       values.push(sellingPrice);
     }
+    if (costPrice !== undefined) {
+      if (
+        typeof costPrice !== "number" ||
+        !Number.isFinite(costPrice) ||
+        costPrice < 0
+      ) {
+        return res.status(400).json({
+          error: "Buying price must be a valid non-negative number"
+        });
+      }
 
+      updates.push(`cost_price = $${index++}`);
+      values.push(costPrice);
+    }
     if (updates.length === 0) {
       return res.status(400).json({
         error: "Provide at least one field to update"
@@ -1114,8 +1127,8 @@ app.patch(
              updated_at = NOW()
          WHERE id = $${index++}
            AND shop_id = $${index}
-         RETURNING id, sku, name, selling_price,
-                   quantity, updated_at`,
+                  RETURNING id, sku, name, selling_price,
+                   cost_price, quantity, updated_at`,
         values
       );
 
