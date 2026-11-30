@@ -509,6 +509,136 @@ async function loadCloudProducts(silent = false) {
   }
 }
 
+async function loadCloudExpenses(silent = false) {
+  const auth = getAuth();
+  if (!auth) return false;
+
+  try {
+    const response = await fetch(
+      `${API_BASE}/api/shops/${auth.shopId}/expenses`,
+      {
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          Accept: 'application/json'
+        }
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !Array.isArray(data.expenses)) {
+      throw new Error(data.error || 'Could not load expenses.');
+    }
+
+    const localOnly = db.expenses.filter(
+      x => x.localOnly === true || String(x.id || '').startsWith('x')
+    );
+
+    const cloudExpenses = data.expenses.map(x => ({
+      id: x.id,
+      type: x.type,
+      category: x.category,
+      description: x.description || '',
+      amount: Number(x.amount),
+      method: x.method,
+      date: String(x.date).slice(0, 10),
+      status: x.status,
+      localOnly: false
+    }));
+
+    db.expenses = [...cloudExpenses, ...localOnly];
+    save();
+
+    return true;
+
+  } catch (error) {
+    console.error('Cloud expense loading failed:', error);
+
+    if (!silent) toast('Could not load cloud expenses.');
+
+    return false;
+  }
+}
+
+// --------------------------------------------------
+// MIGRATE OLD LOCAL EXPENSES
+// --------------------------------------------------
+
+async function migrateLocalExpenses() {
+  const auth = getAuth();
+  if (!auth || !navigator.onLine) return;
+
+  const pending = db.expenses.filter(
+    x => x.localOnly !== false &&
+      String(x.id || '').startsWith('x')
+  );
+
+  for (const expense of pending) {
+    try {
+      // Save the request ID before sending so retries are safe.
+      if (!expense.cloudRequestId) {
+        expense.cloudRequestId = crypto.randomUUID();
+        save();
+      }
+
+      const response = await fetch(
+        `${API_BASE}/api/shops/${auth.shopId}/expenses`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${auth.token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            requestId: expense.cloudRequestId,
+            type: expense.type,
+            category: expense.category,
+            description: expense.description || '',
+            amount: Number(expense.amount),
+            method: expense.method,
+            date: expense.date
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Expense migration failed.');
+      }
+
+      expense.id = data.expense.id;
+      expense.localOnly = false;
+
+      if (expense.status === 'voided') {
+        const voidResponse = await fetch(
+          `${API_BASE}/api/shops/${auth.shopId}/expenses/${expense.id}/void`,
+          {
+            method: 'PATCH',
+            headers: {
+              Authorization: `Bearer ${auth.token}`,
+              Accept: 'application/json'
+            }
+          }
+        );
+
+        if (!voidResponse.ok) {
+          throw new Error('Expense migrated, but its void status needs syncing.');
+        }
+      }
+
+      save();
+
+    } catch (error) {
+      console.error('Expense migration failed:', error);
+      toast('Some old expenses still need syncing.');
+      return;
+    }
+  }
+
+  await loadCloudExpenses(true);
+}
+
 async function loadCloudSales(silent = false) {
   const auth = getAuth();
   if (!auth) return false;
