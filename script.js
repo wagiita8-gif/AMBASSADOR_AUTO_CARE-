@@ -1119,6 +1119,7 @@ async function createStaffAccount() {
 
 $('addStaffBtn').addEventListener('click', createStaffAccount);
 
+
 function go(p) {
   const role = String(getAuth()?.role || '').toLowerCase();
 
@@ -1147,12 +1148,11 @@ function go(p) {
   if (p === 'sales') renderSaleProducts();
 
   if (p === 'reports') {
-    if (typeof window.loadAnalytics === 'function') {
-      window.loadAnalytics();
+    if (typeof window.loadAnalyticsDashboard === 'function') {
+      window.loadAnalyticsDashboard();
     }
   }
 }
-
 document.querySelectorAll('[data-page]').forEach(b =>
   b.addEventListener('click', () => go(b.dataset.page))
 );
