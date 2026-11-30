@@ -157,7 +157,63 @@ router.get('/analytics/summary', async (req, res) => {
        LIMIT 10`,
       [shopId, startDate, endDate]
     );
+    // DAILY SALES TREND
+    const dailyTrendResult = await pool.query(
+      `SELECT
+         TO_CHAR(created_at::date, 'YYYY-MM-DD') AS date,
+         COUNT(*)::int AS transactions,
+         COALESCE(SUM(total), 0) AS revenue
+       FROM sales
+       WHERE shop_id = $1
+         AND created_at >= $2::date
+         AND created_at < $3::date + INTERVAL '1 day'
+       GROUP BY created_at::date
+       ORDER BY created_at::date ASC`,
+      [shopId, startDate, endDate]
+    );
 
+    // PAYMENT METHOD BREAKDOWN
+    const paymentBreakdownResult = await pool.query(
+      `SELECT
+         LOWER(payment_method) AS method,
+         COUNT(*)::int AS transactions,
+         COALESCE(SUM(paid), 0) AS collected
+       FROM sales
+       WHERE shop_id = $1
+         AND created_at >= $2::date
+         AND created_at < $3::date + INTERVAL '1 day'
+       GROUP BY LOWER(payment_method)
+       ORDER BY collected DESC`,
+      [shopId, startDate, endDate]
+    );
+
+    // CURRENT STOCK VALUE AT RECORDED BUYING COST
+    const stockValueResult = await pool.query(
+      `SELECT
+         COALESCE(SUM(quantity * cost_price), 0) AS stock_cost_value,
+         COUNT(*) FILTER (
+           WHERE quantity <= 0
+         )::int AS out_of_stock
+       FROM products
+       WHERE shop_id = $1`,
+      [shopId]
+    );
+
+    // EXPENSES BY CATEGORY
+    const expenseBreakdownResult = await pool.query(
+      `SELECT
+         category,
+         COALESCE(SUM(amount), 0) AS amount,
+         COUNT(*)::int AS entries
+       FROM expenses
+       WHERE shop_id = $1
+         AND status = 'active'
+         AND expense_date >= $2::date
+         AND expense_date < $3::date + INTERVAL '1 day'
+       GROUP BY category
+       ORDER BY amount DESC`,
+      [shopId, startDate, endDate]
+    );
     const sales = salesResult.rows[0];
     const profit = profitResult.rows[0];
     const expenses = expensesResult.rows[0];
@@ -190,6 +246,10 @@ router.get('/analytics/summary', async (req, res) => {
       },
 
       inventory: inventoryResult.rows[0],
+            stockValue: stockValueResult.rows[0],
+      dailyTrend: dailyTrendResult.rows,
+      paymentBreakdown: paymentBreakdownResult.rows,
+      expenseBreakdown: expenseBreakdownResult.rows,
       staff: staffResult.rows,
       customerCredit: creditResult.rows[0],
       supplierBalances: supplierResult.rows[0],
