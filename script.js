@@ -1946,7 +1946,7 @@ function paySupplier(id) {
 // EXPENSES
 // --------------------------------------------------
 
-function expenseForm() {
+async function expenseForm() {
   openModal('Record expense or charge', [
     {name:'type',label:'Entry type',type:'select',options:['Expense','Charge']},
     {name:'category',label:'Category',type:'select',options:['WiFi','Airtime','Rent','E-Bill','Parcel','Bike','Stock purchase','Transport','Utilities','Repairs','Wages','Other']},
@@ -1954,38 +1954,89 @@ function expenseForm() {
     {name:'amount',label:'Amount (KSh)',type:'number',min:.01,step:'.01',required:true},
     {name:'method',label:'Payment method',type:'select',options:['Cash','M-Pesa','Bank','Card','Other']},
     {name:'date',label:'Date',type:'date',value:new Date().toISOString().slice(0,10)}
-  ], d => {
+  ], async d => {
+    const auth = getAuth();
     const amount = Number(d.amount);
+
+    if (!auth) {
+      toast('Log in before recording an expense.');
+      return false;
+    }
 
     if (!Number.isFinite(amount) || amount <= 0) {
       toast('Enter a positive amount.');
       return false;
     }
 
-    db.expenses.push({
-      id:uid(),
-      ...d,
-      amount,
-      date:d.date || new Date().toISOString().slice(0,10),
-      status:'active'
-    });
+    if (!crypto.randomUUID) {
+      toast('This browser cannot create secure request IDs.');
+      return false;
+    }
 
-    save();
-    toast('Expense recorded locally.');
+    const requestId = crypto.randomUUID();
+
+    const response = await fetch(
+      `${API_BASE}/api/shops/${auth.shopId}/expenses`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          requestId,
+          type: d.type,
+          category: d.category,
+          description: d.description || '',
+          amount,
+          method: d.method,
+          date: d.date
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Could not record expense.');
+    }
+
+    await loadCloudExpenses(true);
+    toast('Expense saved to the cloud.');
   });
 }
 
-function deleteExpense(id) {
-  if (!confirm('Void this expense? It will be retained in the local records as voided.')) return;
+async function deleteExpense(id) {
+  const auth = getAuth();
 
-  const x = db.expenses.find(e => e.id === id);
-
-  if (x) {
-    x.status = 'voided';
-    x.voidedAt = new Date().toISOString();
+  if (!auth) {
+    toast('Log in before voiding an expense.');
+    return;
   }
 
-  save();
+  if (!confirm('Void this expense? It will remain in the records as voided.')) {
+    return;
+  }
+
+  const response = await fetch(
+    `${API_BASE}/api/shops/${auth.shopId}/expenses/${id}/void`,
+    {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        Accept: 'application/json'
+      }
+    }
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Could not void expense.');
+  }
+
+  await loadCloudExpenses(true);
+  toast('Expense voided.');
 }
 
 // --------------------------------------------------
