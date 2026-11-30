@@ -1283,6 +1283,23 @@ app.get(
 );
 
 // --------------------------------------------------
+// BUSINESS ANALYTICS — OWNER AND MANAGER ONLY
+// --------------------------------------------------
+
+const analyticsRouter = require("./routes/analytics");
+
+app.use(
+  "/api/shops/:shopId",
+  authenticateToken,
+  requireShopRole(["owner", "manager"]),
+  (req, res, next) => {
+    req.shopId = req.params.shopId;
+    next();
+  },
+  analyticsRouter
+);
+
+// --------------------------------------------------
 // CUSTOMER AND SUPPLIER ROUTES
 // --------------------------------------------------
 
