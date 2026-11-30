@@ -4073,7 +4073,8 @@ function download(name,content,type) {
   setTimeout(() => URL.revokeObjectURL(url),1000);
 }
 
-$('exportCsv').onclick = () => {
+const exportCsvButton = $('exportCsv');
+if (exportCsvButton) exportCsvButton.onclick = () => {
   const rows = [
     ['Receipt','Date','Customer','Payment','Status','Subtotal','Discount','Total','Paid','Balance'],
     ...db.sales.map(s => [
