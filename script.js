@@ -2080,6 +2080,7 @@ function paySupplier(id) {
 // EXPENSES
 // --------------------------------------------------
 
+    
 async function expenseForm() {
   openModal('Record expense or charge', [
     {name:'type',label:'Entry type',type:'select',options:['Expense','Charge']},
@@ -2107,36 +2108,32 @@ async function expenseForm() {
       return false;
     }
 
-    const requestId = crypto.randomUUID();
+    const expense = {
+      id: uid(),
+      cloudRequestId: crypto.randomUUID(),
+      type: d.type,
+      category: d.category,
+      description: d.description || '',
+      amount,
+      method: d.method,
+      date: d.date,
+      status: 'active',
+      localOnly: true
+    };
 
-    const response = await fetch(
-      `${API_BASE}/api/shops/${auth.shopId}/expenses`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${auth.token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          requestId,
-          type: d.type,
-          category: d.category,
-          description: d.description || '',
-          amount,
-          method: d.method,
-          date: d.date
-        })
-      }
-    );
+    // Save locally first so the record survives connection loss.
+    db.expenses.unshift(expense);
+    save();
 
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || 'Could not record expense.');
+    if (navigator.onLine) {
+      await migrateLocalExpenses();
     }
 
-    await loadCloudExpenses(true);
-    toast('Expense saved to the cloud.');
+    if (expense.localOnly) {
+      toast('Expense saved on this device. Cloud sync is pending.');
+    } else {
+      toast('Expense saved and synced to the cloud.');
+    }
   });
 }
 
