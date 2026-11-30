@@ -3817,17 +3817,28 @@ $('recentSales').innerHTML = db.sales.length
       `).join('')
     : '<div class="empty">No low-stock products.</div>';
 
-  $('reportSales').textContent = money(total);
-  $('reportExpenses').textContent = money(expenses);
+  
+const reportSales = $('reportSales');
+const reportExpenses = $('reportExpenses');
+const reportProfit = $('reportProfit');
 
-  $('reportProfit').textContent = money(
+if (reportSales) {
+  reportSales.textContent = money(total);
+}
+
+if (reportExpenses) {
+  reportExpenses.textContent = money(expenses);
+}
+
+if (reportProfit) {
+  reportProfit.textContent = money(
     db.sales.reduce((a,s) =>
       a + s.items.reduce((b,i) =>
         b + ((i.price - (i.cost || 0)) * i.qty), 0
       ), 0
     ) - expenses
   );
-
+}
   const best = {};
 
   db.sales.forEach(s =>
