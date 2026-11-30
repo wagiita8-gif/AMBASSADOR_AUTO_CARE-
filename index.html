@@ -11,8 +11,13 @@
 <aside class="sidebar">
  <div class="brand"><div class="mark">A</div><div><b>AMBASSADORS</b><small>AUTO CARE · POS</small></div></div>
  <div class="navlabel">WORKSPACE</div><nav class="nav" id="nav">
- <button class="active" data-page="home">▦ &nbsp; Dashboard</button><button data-page="products">▤ &nbsp; Products</button><button data-page="sales">🛒 &nbsp; Sales & Checkout</button><button data-page="inventory">◫ &nbsp; Inventory</button><button data-page="suppliers">♧ &nbsp; Suppliers</button><button data-page="purchases">＋ &nbsp; Purchases</button><button data-page="customers">♙ &nbsp; Customers & Credit</button>
- <div class="navlabel">MANAGEMENT</div><button data-page="expenses">↗ &nbsp; Expenses & Charges</button><button data-page="cash">▣ &nbsp; Cash Register</button><button data-page="reports">▥ &nbsp; Reports</button><button data-page="settings">⚙ &nbsp; Settings & Backup</button>
+ <button class="active" data-page="home">▦ &nbsp; Dashboard</button><button data-page="products">▤ &nbsp; Products</button><button data-page="sales">🛒 &nbsp; Sales & Checkout</button><button data-page="inventory">◫ &nbsp; Inventory</button><button data-page="suppliers">♧ &nbsp; Suppliers</button><button data-page="purchases">＋ &nbsp; Purchases</button><button data-page="customers">♙ &nbsp; Customers</button>
+  <div class="navlabel">MANAGEMENT</div>
+<button data-page="staff" id="staffNavItem" hidden>♙ &nbsp; Staff Management</button>
+<button data-page="expenses">↗ &nbsp; Expenses & Charges</button>
+<button data-page="cash">▣ &nbsp; Cash Register</button>
+<button data-page="reports">▥ &nbsp; Reports</button>
+<button data-page="settings">⚙ &nbsp; Settings & Backup</button>
  </nav><div class="sidefoot"><b>Ambassadors Auto Care</b><div class="muted">Nakuru, Kenya · KSh</div><div class="muted" style="margin-top:7px">Local functional prototype</div></div>
 </aside>
 <main class="main">
@@ -49,7 +54,34 @@
 <section class="page" id="page-cash"><div class="pagehead"><div><h1>Cash Register</h1><p class="intro">Track opening float, cash movements and closing balance.</p></div></div><div class="stats" style="grid-template-columns:repeat(3,1fr)"><div class="card"><div class="statlabel">Register status</div><div class="statvalue" id="cashStatus">Closed</div></div><div class="card"><div class="statlabel">Opening float</div><div class="statvalue" id="cashOpening">KSh 0</div></div><div class="card"><div class="statlabel">Expected cash</div><div class="statvalue" id="cashExpected">KSh 0</div></div></div><div class="toolbar"><button class="btn primary" id="openCash">Open register</button><button class="btn secondary" id="cashIn">Cash in</button><button class="btn secondary" id="cashOut">Cash out</button><button class="btn danger" id="closeCash">Close register</button></div><div class="card tablewrap"><div class="panelhead"><h2>Cash movement history</h2></div><table><thead><tr><th>DATE</th><th>TYPE</th><th>AMOUNT</th><th>NOTE</th></tr></thead><tbody id="cashRows"></tbody></table></div></section>
 <section class="page" id="page-reports"><div class="pagehead"><div><h1>Reports</h1><p class="intro">Summary of local demo records. Estimates are not audited accounts.</p></div><button class="btn secondary" id="exportCsv">Export sales CSV</button></div><div class="stats" style="grid-template-columns:repeat(3,1fr)"><div class="card"><div class="statlabel">Sales total</div><div class="statvalue" id="reportSales">KSh 0</div></div><div class="card"><div class="statlabel">Estimated gross profit</div><div class="statvalue" id="reportProfit">KSh 0</div></div><div class="card"><div class="statlabel">Expenses</div><div class="statvalue" id="reportExpenses">KSh 0</div></div></div><div class="card"><div class="panelhead"><h2>Best-selling products</h2><small>By units sold</small></div><div id="bestSellers"></div></div></section>
 <section class="page" id="page-settings"><div class="pagehead"><div><h1>Settings & Backup</h1><p class="intro">Local prototype settings and data protection.</p></div></div><div class="card"><h2 style="font-size:14px;margin-top:0">Shop profile</h2><div class="formgrid" id="settingsFields"></div><div class="formactions"><button class="btn primary" id="saveSettings">Save settings</button></div></div><div class="card" style="margin-top:13px"><h2 style="font-size:14px;margin-top:0">Local data & backup</h2><p class="notice">Records are stored in this browser/device only. This prototype does not synchronize with the Angular backend or other phones. Export backups regularly.</p><div class="toolbar" style="margin-top:12px"><button class="btn secondary" id="exportBackup">Download JSON backup</button><label class="btn secondary" for="importBackup">Import JSON backup</label><input id="importBackup" type="file" accept="application/json" hidden><button class="btn secondary" id="restoreSample">Restore sample data</button><button class="btn danger" id="clearAll">Delete all local data</button></div><p class="notice">No real M-Pesa, card, bank, tax authority, cloud sync or user authentication connection is active.</p></div></section>
-</div></main></div>
+  <section class="page" id="page-staff">
+  <div class="pagehead">
+    <div>
+      <h1>Staff Management</h1>
+      <p class="intro">Manage authorized shop accounts.</p>
+    </div>
+    <button class="btn primary" id="addStaffBtn">＋ Create account</button>
+  </div>
+
+  <div class="card">
+    <div class="panelhead">
+      <h2>Shop accounts</h2>
+    </div>
+    <div id="staffMessage" class="notice">Loading accounts...</div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>EMAIL</th>
+            <th>ROLE</th>
+            <th>STATUS</th>
+          </tr>
+        </thead>
+        <tbody id="staffRows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>   </div></main></div>
 
 <nav class="mobile" id="mobileNav">
   <button class="active" data-page="home"><span>▦</span>Home</button>
@@ -58,7 +90,7 @@
   <button data-page="inventory"><span>◫</span>Inventory</button>
   <button data-page="suppliers"><span>♧</span>Suppliers</button>
   <button data-page="purchases"><span>＋</span>Purchases</button>
-  <button data-page="customers"><span>♙</span>Credit</button>
+  <button data-page="customers"><span>♙</span>Credit</button><button data-page="staff" id="staffMobileNavItem" hidden><span>♙</span>Staff</button>
   <button data-page="expenses"><span>↗</span>Expenses</button>
   <button data-page="cash"><span>▣</span>Cash</button>
   <button data-page="reports"><span>▥</span>Reports</button>
