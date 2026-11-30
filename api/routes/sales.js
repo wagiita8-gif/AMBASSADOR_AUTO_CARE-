@@ -1792,19 +1792,20 @@ router.post("/sales", async (req, res) => {
      p.sku,
      p.selling_price,
      p.quantity,
-     COALESCE(
-       (
-         SELECT
-           SUM(sm.quantity * sm.unit_cost) /
-           NULLIF(SUM(sm.quantity), 0)
-         FROM stock_movements sm
-         WHERE sm.product_id = p.id
-           AND sm.shop_id = p.shop_id
-           AND sm.movement_type = 'purchase'
-           AND sm.unit_cost IS NOT NULL
-       ),
-       0
-     ) AS cost
+           COALESCE(
+        NULLIF(p.cost_price, 0),
+        (
+          SELECT
+            SUM(sm.quantity * sm.unit_cost) /
+            NULLIF(SUM(sm.quantity), 0)
+          FROM stock_movements sm
+          WHERE sm.product_id = p.id
+            AND sm.shop_id = p.shop_id
+            AND sm.movement_type = 'purchase'
+            AND sm.unit_cost IS NOT NULL
+        ),
+        0
+      ) AS cost
    FROM products p
    WHERE p.id = $1 AND p.shop_id = $2
    FOR UPDATE`,
