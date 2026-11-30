@@ -385,7 +385,42 @@ app.post("/api/auth/login", async (req, res) => {
     });
   }
 });
+// --------------------------------------------------
+// LIST SHOP STAFF
+// --------------------------------------------------
 
+app.get(
+  "/api/shops/:shopId/staff",
+  authenticateToken,
+  requireShopRole(["owner", "manager"]),
+  async (req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT
+           u.id,
+           u.email,
+           su.role,
+           su.created_at
+         FROM shop_users su
+         INNER JOIN users u ON u.id = su.user_id
+         WHERE su.shop_id = $1
+         ORDER BY su.created_at ASC`,
+        [req.params.shopId]
+      );
+
+      return res.status(200).json({
+        staff: result.rows
+      });
+
+    } catch (error) {
+      console.error("Staff listing failed:", error.message);
+
+      return res.status(500).json({
+        error: "Unable to load shop accounts"
+      });
+    }
+  }
+);
 // --------------------------------------------------
 // CREATE SHOP STAFF
 // --------------------------------------------------
