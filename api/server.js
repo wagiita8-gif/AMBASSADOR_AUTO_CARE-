@@ -1019,13 +1019,13 @@ if (
         )
         VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING id, sku, name, selling_price,
-                  initialCost_price, quantity, created_at, updated_at`,
+                  cost_price, quantity, created_at, updated_at`,
         [
           shopId,
           sku.trim(),
           name.trim(),
           sellingPrice,
-          costPrice,
+          initialCostPrice,
           initialQuantity
         ]
       );
