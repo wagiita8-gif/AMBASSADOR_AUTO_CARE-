@@ -379,6 +379,7 @@ const titles = {
   expenses:'Expenses & Charges',
   cash:'Cash Register',
   reports:'Reports',
+  staff:'Staff Management',
   settings:'Settings'
 };
 
@@ -836,6 +837,17 @@ document.addEventListener('pos:logout', () => {
 
 document.addEventListener('pos:authenticated', async () => {
   activateAccountCart();
+    const role = String(getAuth()?.role || '').toLowerCase();
+  const canManageStaff = ['owner', 'manager'].includes(role);
+
+  $('staffNavItem').hidden = !canManageStaff;
+  $('staffMobileNavItem').hidden = !canManageStaff;
+
+  if (canManageStaff) {
+    loadStaff().catch(error => {
+      $('staffMessage').textContent = error.message;
+    });
+  }
   updateConnectionStatus();
 
     await Promise.all([
