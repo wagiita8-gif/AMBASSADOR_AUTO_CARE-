@@ -987,7 +987,17 @@ app.post(
     }
 
     const initialQuantity = quantity === undefined ? 0 : quantity;
+const initialCostPrice = costPrice === undefined ? 0 : costPrice;
 
+if (
+  typeof initialCostPrice !== "number" ||
+  !Number.isFinite(initialCostPrice) ||
+  initialCostPrice < 0
+) {
+  return res.status(400).json({
+    error: "Buying price must be a valid non-negative number"
+  });
+}
     if (
       !Number.isSafeInteger(initialQuantity) ||
       initialQuantity < 0
