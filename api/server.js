@@ -1019,7 +1019,7 @@ if (
         )
         VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING id, sku, name, selling_price,
-                  cost_price, quantity, created_at, updated_at`,
+                  initialCost_price, quantity, created_at, updated_at`,
         [
           shopId,
           sku.trim(),
