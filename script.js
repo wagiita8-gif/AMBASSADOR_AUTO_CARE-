@@ -855,8 +855,131 @@ document.addEventListener('pos:authenticated', async () => {
 // --------------------------------------------------
 // NAVIGATION
 // --------------------------------------------------
+// --------------------------------------------------
+// STAFF MANAGEMENT
+// --------------------------------------------------
 
+async function loadStaff() {
+  const auth = getAuth();
+
+  if (!auth || !['owner', 'manager'].includes(auth.role)) {
+    throw new Error('You are not authorized to manage accounts.');
+  }
+
+  const message = $('staffMessage');
+  const rows = $('staffRows');
+
+  message.textContent = 'Loading accounts...';
+
+  const response = await fetch(
+    `${API_BASE}/api/shops/${auth.shopId}/staff`,
+    {
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        Accept: 'application/json'
+      }
+    }
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Could not load accounts.');
+  }
+
+  rows.innerHTML = (data.staff || []).map(user => `
+    <tr>
+      <td>${esc(user.email)}</td>
+      <td>${esc(user.role.toUpperCase())}</td>
+      <td><span class="pill">Active</span></td>
+    </tr>
+  `).join('') || emptyRow(3, 'No accounts found.');
+
+  message.textContent = `${data.staff.length} account(s) registered.`;
+}
+
+async function createStaffAccount() {
+  const auth = getAuth();
+
+  if (!auth || !['owner', 'manager'].includes(auth.role)) {
+    toast('You are not authorized.');
+    return;
+  }
+
+  const roleOptions = auth.role === 'owner'
+    ? [
+        {value: 'staff', label: 'Staff'},
+        {value: 'manager', label: 'Manager'}
+      ]
+    : [
+        {value: 'staff', label: 'Staff'}
+      ];
+
+  openModal('Create shop account', [
+    {
+      name: 'email',
+      label: 'Email address',
+      type: 'email',
+      required: true
+    },
+    {
+      name: 'password',
+      label: 'Temporary password (minimum 12 characters)',
+      type: 'password',
+      required: true
+    },
+    {
+      name: 'role',
+      label: 'Account role',
+      type: 'select',
+      options: roleOptions,
+      value: 'staff',
+      required: true
+    }
+  ], async d => {
+    if (d.password.length < 12) {
+      throw new Error('Password must contain at least 12 characters.');
+    }
+
+    const response = await fetch(
+      `${API_BASE}/api/shops/${auth.shopId}/staff`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          email: d.email.trim(),
+          password: d.password,
+          role: d.role
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Account creation failed.');
+    }
+
+    toast('Account created successfully.');
+    await loadStaff();
+  });
+}
+
+$('addStaffBtn').addEventListener('click', createStaffAccount);
 function go(p) {
+  if (
+  p === 'staff' &&
+  !['owner', 'manager'].includes(
+    String(getAuth()?.role || '').toLowerCase()
+  )
+) {
+  toast('You are not authorized to access Staff Management.');
+  return;
+  }
   if (p !== 'sales') stopCameraScanner();
 
   document.querySelectorAll('.page').forEach(x =>
