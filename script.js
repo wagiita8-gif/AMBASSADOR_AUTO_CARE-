@@ -2594,12 +2594,15 @@ const subtotal = cart.reduce((sum, item) => {
     paymentMethod: paid === 0 ? 'Credit' : $('paymentMethod').value,
     discount,
     paid,
-    items: cart.map(item => ({
-      productId: item.id,
-      qty: item.qty
-    }))
-  };
-
+    
+items: cart.map(item => ({
+  productId: item.id,
+  qty: item.qty,
+  ...(item.actualPrice !== undefined
+    ? { actualPrice: item.actualPrice }
+    : {})
+}))
+};
   const record = {
     requestId,
     shopId: auth.shopId,
