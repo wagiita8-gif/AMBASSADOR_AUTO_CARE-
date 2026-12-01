@@ -500,7 +500,7 @@ router.post("/sales/:saleId/returns", async (req, res) => {
         id: returnId,
         receipt: returnReceipt,
         saleId,
-        refundMethod,
+        refundMethod: normalizedRefundMethod,
         refundAmount: refundCents / 100,
         creditReduction: creditReductionCents / 100,
         items: processedItems
@@ -833,7 +833,8 @@ router.patch("/sales/:saleId", async (req, res) => {
 
   const uuidPattern =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
+const normalizedPaymentMethod =
+  normalizePaymentMethod(paymentMethod, true);
   if (
     !uuidPattern.test(saleId) ||
     typeof receipt !== "string" ||
@@ -1264,7 +1265,7 @@ for (const item of normalizedItems) {
         receipt: receipt.trim(),
         customerId: verifiedCustomer ? verifiedCustomer.id : null,
         customerName,
-        paymentMethod: paymentMethod.trim(),
+        paymentMethod: normalizedPaymentMethod,
         subtotal,
         discount: discountAmount,
         total,
