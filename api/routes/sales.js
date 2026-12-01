@@ -2,7 +2,25 @@ const express = require("express");
 const { randomUUID } = require("crypto");
 
 const router = express.Router();
+function normalizePaymentMethod(value, allowCredit = false) {
+  if (typeof value !== 'string') return null;
 
+  const key = value.trim().toLowerCase().replace(/[\s_-]/g, '');
+
+  const methods = {
+    cash: 'cash',
+    mpesa: 'mpesa',
+    card: 'card',
+    bank: 'bank',
+    other: 'other'
+  };
+
+  if (allowCredit && key === 'credit') {
+    return 'credit';
+  }
+
+  return methods[key] || null;
+}
 
 
 async function initializeSalesTables(pool) {
