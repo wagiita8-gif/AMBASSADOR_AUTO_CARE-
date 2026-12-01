@@ -2537,11 +2537,13 @@ async function completeSale() {
     return toast('This browser cannot create a secure sale ID.');
   }
 
-  const subtotal = cart.reduce((sum, item) => {
-    const product = db.products.find(p => p.id === item.id);
-    return sum + (product ? product.price * item.qty : 0);
-  }, 0);
+  
+const subtotal = cart.reduce((sum, item) => {
+  const product = db.products.find(p => p.id === item.id);
+  const price = item.actualPrice ?? Number(product?.price || 0);
 
+  return sum + price * item.qty;
+}, 0);
   const discount = Math.max(0, Number($('discount').value) || 0);
   const total = +(subtotal - discount).toFixed(2);
 
