@@ -10,6 +10,7 @@ const UUID_PATTERN =
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+
 function isValidDate(value) {
   if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
     return false;
@@ -19,7 +20,9 @@ function isValidDate(value) {
 
   return !Number.isNaN(date.getTime()) &&
     date.toISOString().slice(0, 10) === value;
-  function normalizePaymentMethod(value) {
+}
+
+function normalizePaymentMethod(value) {
   if (typeof value !== 'string') return null;
 
   const key = value.trim().toLowerCase().replace(/[\s_-]/g, '');
@@ -33,9 +36,7 @@ function isValidDate(value) {
   };
 
   return methods[key] || null;
-  }
 }
-
 // --------------------------------------------------
 // DATABASE INITIALIZATION
 // --------------------------------------------------
