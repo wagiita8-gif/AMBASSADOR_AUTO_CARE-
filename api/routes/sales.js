@@ -1721,23 +1721,45 @@ router.post("/sales", async (req, res) => {
     });
   }
 
-  const quantities = new Map();
+  
+const quantities = new Map();
 
-  for (const item of items) {
-    if (
-      typeof item.productId !== "string" ||
-      !Number.isFinite(Number(item.qty)) ||
-      Number(item.qty) <= 0
-    ) {
-      return res.status(400).json({ error: "Invalid sale item" });
-    }
-
-    quantities.set(
-      item.productId,
-      (quantities.get(item.productId) || 0) + Number(item.qty)
-    );
+for (const item of items) {
+  if (
+    typeof item.productId !== 'string' ||
+    !Number.isSafeInteger(Number(item.qty)) ||
+    Number(item.qty) <= 0
+  ) {
+    return res.status(400).json({
+      error: 'Invalid sale item'
+    });
   }
 
+  if (
+    item.actualPrice !== undefined &&
+    (
+      typeof item.actualPrice !== 'number' ||
+      !Number.isFinite(item.actualPrice) ||
+      item.actualPrice <= 0 ||
+      Math.round(item.actualPrice * 100) !== item.actualPrice * 100
+    )
+  ) {
+    return res.status(400).json({
+      error: 'Invalid actual selling price'
+    });
+  }
+
+  if (quantities.has(item.productId)) {
+    return res.status(400).json({
+      error: 'Duplicate product in sale'
+    });
+  }
+
+  quantities.set(item.productId, {
+    quantity: Number(item.qty),
+    actualPrice: item.actualPrice
+  });
+}
   let client;
   let transactionStarted = false;
 
