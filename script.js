@@ -3353,34 +3353,77 @@ function changeQty(id,n) {
   renderCart();
 }
 
+
+
+function setActualSalePrice(id, value) {
+  const item = cart.find(x => x.id === id);
+  if (!item) return;
+
+  if (value.trim() === '') {
+    delete item.actualPrice;
+  } else {
+    const price = Number(value);
+
+    if (
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      Math.round(price * 100) !== price * 100
+    ) {
+      toast('Enter a valid actual selling price.');
+      renderCart();
+      return;
+    }
+
+    item.actualPrice = price;
+  }
+
+  renderCart();
+}
+
 function renderCart() {
   if (!$('cartItems')) return;
 
   $('cartItems').innerHTML = cart.length
     ? cart.map(i => {
         const p = db.products.find(x => x.id === i.id);
+        const defaultPrice = Number(p?.price || 0);
+        const unitPrice = i.actualPrice ?? defaultPrice;
 
         return `
           <div class="cartline">
             <div>
               <b>${esc(p?.name || 'Removed product')}</b>
-              <small>${money(p?.price)} each</small>
+              <small>Catalogue price: ${money(defaultPrice)} each</small>
+
+              <label>Actual price sold (KSh) — optional</label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                placeholder="${defaultPrice}"
+                value="${i.actualPrice ?? ''}"
+                onchange="setActualSalePrice('${i.id}', this.value)"
+              >
+
               <button class="mini" onclick="changeQty('${i.id}',-1)">−</button>
               <b>${i.qty}</b>
               <button class="mini" onclick="changeQty('${i.id}',1)">＋</button>
             </div>
-            <b>${money((p?.price || 0) * i.qty)}</b>
+
+            <b>${money(unitPrice * i.qty)}</b>
           </div>
         `;
       }).join('')
     : '<div class="empty">Your cart is empty. Add a product.</div>';
 
-  const sub = cart.reduce((a,i) =>
-    a + (db.products.find(p => p.id === i.id)?.price || 0) * i.qty, 0
-  );
+  const sub = cart.reduce((a, i) => {
+    const p = db.products.find(x => x.id === i.id);
+    const price = i.actualPrice ?? Number(p?.price || 0);
+    return a + price * i.qty;
+  }, 0);
 
   const disc = Math.max(0, Number($('discount').value) || 0);
-  const total = Math.max(0,sub-disc);
+  const total = Math.max(0, sub - disc);
 
   $('cartSubtotal').textContent = money(sub);
   $('cartDiscount').textContent = money(disc);
