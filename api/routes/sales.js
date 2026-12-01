@@ -1603,7 +1603,7 @@ const normalizedMethod = normalizePaymentMethod(method);
         balanceCents - allocatedCents;
 
       const newStatus =
-        newBalanceCents === 0 ? "Paid" : "Part paid";
+  newBalanceCents === 0 ? "completed" : "partial";
 
       await client.query(
         `INSERT INTO customer_payment_allocations (
