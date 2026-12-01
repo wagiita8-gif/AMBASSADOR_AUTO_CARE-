@@ -202,9 +202,8 @@ router.post("/sales/:saleId/returns", async (req, res) => {
   const uuidPattern =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-  const allowedMethods = [
-    "cash", "mpesa", "card", "bank", "other"
-  ];
+  const normalizedRefundMethod =
+  normalizePaymentMethod(refundMethod);
 
   if (
     !uuidPattern.test(saleId) ||
@@ -212,7 +211,7 @@ router.post("/sales/:saleId/returns", async (req, res) => {
     typeof reason !== "string" ||
     !reason.trim() ||
     reason.trim().length > 500 ||
-    !allowedMethods.includes(refundMethod) ||
+    !normalizedRefundMethod ||
     !Array.isArray(items) ||
     items.length === 0 ||
     items.length > 100
@@ -446,7 +445,7 @@ router.post("/sales/:saleId/returns", async (req, res) => {
         req.user.userId,
         requestId,
         reason.trim(),
-        refundMethod,
+        normalizedRefundMethod,
         refundCents / 100,
         creditReductionCents / 100
       ]
@@ -840,9 +839,7 @@ router.patch("/sales/:saleId", async (req, res) => {
     typeof receipt !== "string" ||
     !receipt.trim() ||
     receipt.trim().length > 80 ||
-    typeof paymentMethod !== "string" ||
-    !paymentMethod.trim() ||
-    paymentMethod.trim().length > 40 ||
+   !normalizedPaymentMethod ||
     !Number.isFinite(Number(discount)) ||
     Number(discount) < 0 ||
     !Array.isArray(items) ||
@@ -1210,7 +1207,7 @@ const cost = Number(item.cost ?? 0);
         receipt.trim(),
         verifiedCustomer ? verifiedCustomer.id : null,
         verifiedCustomer ? verifiedCustomer.name : "Walk-in",
-        paymentMethod.trim(),
+        normalizedPaymentMethod,
         subtotal,
         discountAmount,
         total,
@@ -1396,8 +1393,7 @@ router.post("/customer-payments", async (req, res) => {
   } = req.body || {};
 
   const paymentAmount = Number(amount);
-  const normalizedMethod =
-    typeof method === "string" ? method.trim() : "";
+const normalizedMethod = normalizePaymentMethod(method);
   const normalizedReference =
     typeof reference === "string" ? reference.trim() || null : null;
   const normalizedNotes =
@@ -1707,6 +1703,8 @@ router.post("/sales", async (req, res) => {
     paid,
     items
   } = req.body;
+  const normalizedSalePaymentMethod =
+  normalizePaymentMethod(paymentMethod, true);
     if (
     typeof requestId !== "string" ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
@@ -1718,8 +1716,7 @@ router.post("/sales", async (req, res) => {
     if (
     typeof receipt !== "string" ||
     !receipt.trim() ||
-    typeof paymentMethod !== "string" ||
-    !paymentMethod.trim() ||
+    !normalizedSalePaymentMethod ||
     !Array.isArray(items) ||
     items.length === 0 ||
     !Number.isFinite(Number(discount)) ||
@@ -1933,7 +1930,7 @@ saleItems.push({
           (typeof customerName === "string" && customerName.trim()
             ? customerName.trim()
             : "Walk-in"),
-        paymentMethod.trim(),
+        normalizedSalePaymentMethod,
         subtotal,
         discountAmount,
         total,
