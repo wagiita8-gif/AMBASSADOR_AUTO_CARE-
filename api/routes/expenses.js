@@ -19,6 +19,21 @@ function isValidDate(value) {
 
   return !Number.isNaN(date.getTime()) &&
     date.toISOString().slice(0, 10) === value;
+  function normalizePaymentMethod(value) {
+  if (typeof value !== 'string') return null;
+
+  const key = value.trim().toLowerCase().replace(/[\s_-]/g, '');
+
+  const methods = {
+    cash: 'cash',
+    mpesa: 'mpesa',
+    card: 'card',
+    bank: 'bank',
+    other: 'other'
+  };
+
+  return methods[key] || null;
+  }
 }
 
 // --------------------------------------------------
@@ -162,6 +177,7 @@ router.post('/expenses', async (req, res) => {
   } = req.body || {};
 
   const numericAmount = Number(amount);
+  const normalizedMethod = normalizePaymentMethod(method);
 
   if (
     typeof requestId !== 'string' ||
@@ -175,9 +191,7 @@ router.post('/expenses', async (req, res) => {
     !Number.isFinite(numericAmount) ||
     numericAmount <= 0 ||
     Math.round(numericAmount * 100) !== numericAmount * 100 ||
-    typeof method !== 'string' ||
-    !method.trim() ||
-    method.trim().length > 40 ||
+    !normalizedMethod ||
     !isValidDate(date)
   ) {
     return res.status(400).json({
@@ -222,7 +236,7 @@ router.post('/expenses', async (req, res) => {
         category.trim(),
         description.trim(),
         numericAmount,
-        method.trim(),
+        normalizedMethod,
         date,
         requestId
       ]
