@@ -1806,7 +1806,8 @@ for (const item of items) {
     const saleItems = [];
     let subtotal = 0;
 
-    for (const [productId, quantity] of [...quantities.entries()].sort()) {
+    for (const [productId, saleItem] of [...quantities.entries()].sort()) {
+  const quantity = saleItem.quantity; 
       const result = await client.query(
   `SELECT
      p.id,
@@ -1846,18 +1847,27 @@ for (const item of items) {
         );
       }
 
-      const price = Number(product.selling_price);
-      subtotal += price * quantity;
+      
+const defaultPrice = Number(product.selling_price);
 
-       saleItems.push({
-        productId,
-        product,
-        quantity,
-        price,
-        cost: Number(product.cost || 0)
-      });
-    }
+const price = saleItem.actualPrice !== undefined
+  ? saleItem.actualPrice
+  : defaultPrice;
 
+if (!Number.isFinite(price) || price <= 0) {
+  throw new Error('Invalid actual selling price.');
+}
+
+subtotal += price * quantity;
+
+saleItems.push({
+  productId,
+  product,
+  quantity,
+  price,
+  cost: Number(product.cost || 0)
+});
+    };
     subtotal = Number(subtotal.toFixed(2));
 
     const discountAmount = Number(discount);
