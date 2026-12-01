@@ -7,7 +7,21 @@ const router = express.Router();
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function normalizePaymentMethod(value) {
+  if (typeof value !== 'string') return null;
 
+  const key = value.trim().toLowerCase().replace(/[\s_-]/g, '');
+
+  const methods = {
+    cash: 'cash',
+    mpesa: 'mpesa',
+    card: 'card',
+    bank: 'bank',
+    other: 'other'
+  };
+
+  return methods[key] || null;
+}
 // --------------------------------------------------
 // DATABASE INITIALIZATION
 // Uses the EXISTING Neon schema.
@@ -123,7 +137,7 @@ router.post('/purchases', async (req, res) => {
   const qty = Number(quantity);
   const cost = Number(unitCost);
   const paidAmount = Number(paid);
-
+const normalizedPaymentMethod = normalizePaymentMethod(paymentMethod);
   const totalCents = Math.round(qty * cost * 100);
   const paidCents = Math.round(paidAmount * 100);
 
@@ -146,8 +160,7 @@ router.post('/purchases', async (req, res) => {
     totalCents <= 0 ||
     paidCents > totalCents ||
     typeof invoiceNumber !== 'string' ||
-    typeof paymentMethod !== 'string' ||
-    !paymentMethod.trim() ||
+    !normalizedPaymentMethod ||
     typeof notes !== 'string' ||
     !/^\d{4}-\d{2}-\d{2}$/.test(purchaseDate || '')
   ) {
@@ -348,7 +361,7 @@ router.post('/purchases', async (req, res) => {
           req.shopId,
           supplierId,
           paidCents / 100,
-          paymentMethod.trim().toLowerCase(),
+          normalizedPaymentMethod,
           invoice,
           req.user.userId,
           randomUUID()
@@ -466,6 +479,7 @@ router.post('/supplier-payments', async (req, res) => {
   } = req.body;
 
   const paymentCents = Math.round(Number(amount) * 100);
+  const normalizedMethod = normalizePaymentMethod(method);
 
   if (
     typeof requestId !== 'string' ||
@@ -475,8 +489,7 @@ router.post('/supplier-payments', async (req, res) => {
     !Number.isSafeInteger(paymentCents) ||
     paymentCents <= 0 ||
     Number(amount) * 100 !== paymentCents ||
-    typeof method !== 'string' ||
-    !method.trim() ||
+    !normalizedMethod ||
     typeof reference !== 'string'
   ) {
     return res.status(400).json({
@@ -516,7 +529,7 @@ router.post('/supplier-payments', async (req, res) => {
       const matches =
         old.supplier_id === supplierId &&
         Math.round(Number(old.amount) * 100) === paymentCents &&
-        old.payment_method === method.trim().toLowerCase() &&
+        old.payment_method === normalizedMethod &&
         (old.reference || '') === reference.trim();
 
       if (!matches) {
@@ -596,7 +609,7 @@ router.post('/supplier-payments', async (req, res) => {
         req.shopId,
         supplierId,
         paymentCents / 100,
-        method.trim().toLowerCase(),
+        normalizedMethod,
         reference.trim() || null,
         req.user.userId,
         requestId
