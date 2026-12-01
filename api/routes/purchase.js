@@ -137,7 +137,7 @@ router.post('/purchases', async (req, res) => {
   const qty = Number(quantity);
   const cost = Number(unitCost);
   const paidAmount = Number(paid);
-const normalizedPaymentMethod = normalizePaymentMethod(paymentMethod);
+  const normalizedPaymentMethod = normalizePaymentMethod(paymentMethod);
   const totalCents = Math.round(qty * cost * 100);
   const paidCents = Math.round(paidAmount * 100);
 
