@@ -3,15 +3,16 @@
 
 const CACHE_NAME = 'ambassadors-pos-v10';
 
+
 const APP_FILES = [
   './',
   './index.html',
   './styles.css',
   './auth.js',
   './script.js',
- './analytics-ui.js'
+  './transfers-ui.js',
+  './analytics-ui.js'
 ];
-
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
