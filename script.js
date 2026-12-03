@@ -3770,8 +3770,25 @@ $('salesRows').innerHTML = db.sales
                 const sellingPrice = Number(i.price || 0);
                 const costPrice = Number(i.cost || 0);
 
-                const profitPerUnit = sellingPrice - costPrice;
-                const totalProfit = profitPerUnit * qty;
+                const saleSubtotal = s.items.reduce(
+  (sum, item) =>
+    sum + (Number(item.price || 0) * Number(item.qty || 0)),
+  0
+);
+
+const allocatedDiscount = saleSubtotal > 0
+  ? Number(s.discount || 0) *
+    (sellingPrice * qty / saleSubtotal)
+  : 0;
+
+const discountPerUnit = qty > 0
+  ? allocatedDiscount / qty
+  : 0;
+
+const profitPerUnit =
+  sellingPrice - discountPerUnit - costPrice;
+
+const totalProfit = profitPerUnit * qty;
 
                 return `
                   <div style="padding:6px 0;border-bottom:1px solid var(--line)">
@@ -3882,15 +3899,24 @@ if (reportExpenses) {
   reportExpenses.textContent = money(expenses);
 }
 
-if (reportProfit) {
+
+
+  if (reportProfit) {
   reportProfit.textContent = money(
-    db.sales.reduce((a,s) =>
-      a + s.items.reduce((b,i) =>
-        b + ((i.price - (i.cost || 0)) * i.qty), 0
-      ), 0
-    ) - expenses
+    db.sales.reduce((total, sale) => {
+      const grossProfit = sale.items.reduce(
+        (sum, item) =>
+          sum + (
+            (Number(item.price || 0) - Number(item.cost || 0)) *
+            Number(item.qty || 0)
+          ),
+        0
+      );
+
+      return total + grossProfit - Number(sale.discount || 0);
+    }, 0) - expenses
   );
-}
+  }
   const best = {};
 
   db.sales.forEach(s =>
