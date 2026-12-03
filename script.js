@@ -494,6 +494,9 @@ async function loadCloudProducts(silent = false) {
       JSON.stringify(db.products) !== JSON.stringify(updatedProducts);
 
     db.products = updatedProducts;
+    document.dispatchEvent(
+  new CustomEvent('pos:products-loaded')
+);
 
     if (changed) save();
 
