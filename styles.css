@@ -158,3 +158,153 @@
     flex: 1 1 100%;
   }
 }
+
+/* STOCK TRANSFERS */
+
+.transfer-destination {
+  background: var(--gs);
+  color: var(--gd);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 12px;
+  margin-bottom: 13px;
+}
+
+.transfer-destination span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.transfer-form-card,
+.transfer-history-card {
+  margin-bottom: 14px;
+}
+
+.transfer-header-fields {
+  margin-bottom: 16px;
+}
+
+.transfer-items-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.transfer-items-heading b {
+  font-size: 12px;
+}
+
+.transfer-item-rows {
+  display: grid;
+  gap: 9px;
+}
+
+.transfer-item-row {
+  display: grid;
+  grid-template-columns:
+    minmax(180px, 2fr)
+    repeat(3, minmax(110px, 1fr))
+    auto;
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.transfer-item-row label,
+.transfer-notes {
+  display: grid;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.transfer-item-row .field,
+.transfer-notes .field {
+  width: 100%;
+}
+
+.transfer-remove {
+  color: var(--red);
+  white-space: nowrap;
+}
+
+.transfer-notes {
+  margin-top: 14px;
+}
+
+.transfer-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.transfer-history-items {
+  display: grid;
+  gap: 5px;
+  min-width: 210px;
+}
+
+.transfer-history-item {
+  display: grid;
+  gap: 2px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  white-space: normal;
+}
+
+.transfer-history-item:last-child {
+  border-bottom: 0;
+}
+
+.transfer-history-item b {
+  font-size: 11px;
+}
+
+.transfer-history-item span {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+@media (max-width: 850px) {
+  .transfer-item-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .transfer-product-field {
+    grid-column: 1 / -1;
+  }
+
+  .transfer-remove {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 620px) {
+  .transfer-items-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .transfer-item-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .transfer-product-field {
+    grid-column: 1 / -1;
+  }
+
+  .transfer-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
