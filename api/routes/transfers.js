@@ -1,0 +1,362 @@
+'use strict';
+
+const express = require('express');
+const { randomUUID } = require('crypto');
+
+const router = express.Router();
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const DESTINATION_SHOP = 'Balozi Auto Care';
+
+// --------------------------------------------------
+// DATABASE INITIALIZATION
+// --------------------------------------------------
+
+async function initializeTransferTables(pool) {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS stock_transfers (
+      id UUID PRIMARY KEY,
+      shop_id UUID NOT NULL REFERENCES shops(id),
+      request_id UUID NOT NULL,
+      destination_shop_name VARCHAR(150) NOT NULL,
+      transfer_date DATE NOT NULL,
+      transferred_by VARCHAR(150) NOT NULL,
+      created_by UUID NOT NULL,
+      notes TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+      UNIQUE (shop_id, request_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS stock_transfer_items (
+      id UUID PRIMARY KEY,
+      transfer_id UUID NOT NULL
+        REFERENCES stock_transfers(id) ON DELETE CASCADE,
+      shop_id UUID NOT NULL REFERENCES shops(id),
+      product_id UUID NOT NULL REFERENCES products(id),
+      product_name VARCHAR(200) NOT NULL,
+      sku VARCHAR(100),
+      quantity INTEGER NOT NULL CHECK (quantity > 0),
+      unit_cost NUMERIC(12,2) NOT NULL CHECK (unit_cost >= 0),
+      unit_selling_price NUMERIC(12,2) NOT NULL
+        CHECK (unit_selling_price > 0),
+
+      UNIQUE (transfer_id, product_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_stock_transfers_shop_date
+      ON stock_transfers(shop_id, transfer_date DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_stock_transfer_items_transfer
+      ON stock_transfer_items(transfer_id);
+  `);
+}
+
+// --------------------------------------------------
+// GET TRANSFER REGISTER
+// --------------------------------------------------
+
+router.get('/transfers', async (req, res) => {
+  try {
+    const result = await req.app.locals.pool.query(
+      `SELECT
+         t.id,
+         t.destination_shop_name,
+         t.transfer_date,
+         t.transferred_by,
+         t.notes,
+         t.created_at,
+         COALESCE(
+           json_agg(
+             json_build_object(
+               'productId', i.product_id,
+               'productName', i.product_name,
+               'sku', i.sku,
+               'quantity', i.quantity,
+               'unitCost', i.unit_cost,
+               'unitSellingPrice', i.unit_selling_price,
+               'buyingTotal', i.quantity * i.unit_cost
+             )
+           ) FILTER (WHERE i.id IS NOT NULL),
+           '[]'
+         ) AS items
+       FROM stock_transfers t
+       LEFT JOIN stock_transfer_items i
+         ON i.transfer_id = t.id
+       WHERE t.shop_id = $1
+       GROUP BY t.id
+       ORDER BY t.transfer_date DESC, t.created_at DESC`,
+      [req.shopId]
+    );
+
+    return res.json({
+      transfers: result.rows
+    });
+
+  } catch (error) {
+    console.error('Transfer history error:', error.message);
+
+    return res.status(500).json({
+      error: 'Could not load transfer register'
+    });
+  }
+});
+
+// --------------------------------------------------
+// RECORD A MULTI-PRODUCT TRANSFER
+// --------------------------------------------------
+
+router.post('/transfers', async (req, res) => {
+  const {
+    requestId,
+    transferDate,
+    transferredBy,
+    items,
+    notes = ''
+  } = req.body;
+
+  if (
+    typeof requestId !== 'string' ||
+    !UUID_PATTERN.test(requestId) ||
+    typeof transferDate !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(transferDate) ||
+    new Date(transferDate + 'T00:00:00Z').toISOString().slice(0, 10)
+      !== transferDate ||
+    typeof transferredBy !== 'string' ||
+    !transferredBy.trim() ||
+    transferredBy.trim().length > 150 ||
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    items.length > 100 ||
+    typeof notes !== 'string'
+  ) {
+    return res.status(400).json({
+      error: 'Invalid transfer details'
+    });
+  }
+
+  const seenProducts = new Set();
+
+  for (const item of items) {
+    if (
+      !item ||
+      typeof item.productId !== 'string' ||
+      !UUID_PATTERN.test(item.productId) ||
+      seenProducts.has(item.productId) ||
+      !Number.isSafeInteger(item.quantity) ||
+      item.quantity <= 0 ||
+      typeof item.unitCost !== 'number' ||
+      !Number.isFinite(item.unitCost) ||
+      item.unitCost < 0 ||
+      Math.round(item.unitCost * 100) !== item.unitCost * 100 ||
+      typeof item.unitSellingPrice !== 'number' ||
+      !Number.isFinite(item.unitSellingPrice) ||
+      item.unitSellingPrice <= 0 ||
+      Math.round(item.unitSellingPrice * 100) !==
+        item.unitSellingPrice * 100
+    ) {
+      return res.status(400).json({
+        error: 'Check each product, quantity and price'
+      });
+    }
+
+    seenProducts.add(item.productId);
+  }
+
+  let client;
+  let transactionStarted = false;
+
+  try {
+    client = await req.app.locals.pool.connect();
+
+    await client.query('BEGIN');
+    transactionStarted = true;
+
+    // Prevent duplicate submissions.
+    await client.query(
+      `SELECT pg_advisory_xact_lock(
+         hashtext($1),
+         hashtext($2)
+       )`,
+      [req.shopId, requestId]
+    );
+
+    const existing = await client.query(
+      `SELECT id
+       FROM stock_transfers
+       WHERE shop_id = $1
+         AND request_id = $2`,
+      [req.shopId, requestId]
+    );
+
+    if (existing.rows.length) {
+      await client.query('COMMIT');
+      transactionStarted = false;
+
+      return res.status(200).json({
+        message: 'Transfer was already recorded',
+        transferId: existing.rows[0].id,
+        duplicate: true
+      });
+    }
+
+    // Lock all selected products before checking stock.
+    const productResult = await client.query(
+      `SELECT
+         id,
+         sku,
+         name,
+         quantity
+       FROM products
+       WHERE shop_id = $1
+         AND id = ANY($2::uuid[])
+       ORDER BY id
+       FOR UPDATE`,
+      [req.shopId, items.map(item => item.productId)]
+    );
+
+    if (productResult.rows.length !== items.length) {
+      const error = new Error(
+        'One or more products could not be found'
+      );
+      error.status = 404;
+      throw error;
+    }
+
+    const products = new Map(
+      productResult.rows.map(product => [
+        product.id,
+        product
+      ])
+    );
+
+    // Check every quantity before changing any stock.
+    for (const item of items) {
+      const product = products.get(item.productId);
+
+      if (Number(product.quantity) < item.quantity) {
+        const error = new Error(
+          `Insufficient stock for ${product.name}. Available: ${product.quantity}`
+        );
+        error.status = 400;
+        throw error;
+      }
+    }
+
+    const transferId = randomUUID();
+
+    await client.query(
+      `INSERT INTO stock_transfers (
+         id,
+         shop_id,
+         request_id,
+         destination_shop_name,
+         transfer_date,
+         transferred_by,
+         created_by,
+         notes
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        transferId,
+        req.shopId,
+        requestId,
+        DESTINATION_SHOP,
+        transferDate,
+        transferredBy.trim(),
+        req.user.userId,
+        notes.trim() || null
+      ]
+    );
+
+    const savedItems = [];
+
+    for (const item of items) {
+      const product = products.get(item.productId);
+
+      const updated = await client.query(
+        `UPDATE products
+         SET quantity = quantity - $1
+         WHERE id = $2
+           AND shop_id = $3
+         RETURNING quantity`,
+        [
+          item.quantity,
+          item.productId,
+          req.shopId
+        ]
+      );
+
+      await client.query(
+        `INSERT INTO stock_transfer_items (
+           id,
+           transfer_id,
+           shop_id,
+           product_id,
+           product_name,
+           sku,
+           quantity,
+           unit_cost,
+           unit_selling_price
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          randomUUID(),
+          transferId,
+          req.shopId,
+          item.productId,
+          product.name,
+          product.sku,
+          item.quantity,
+          item.unitCost,
+          item.unitSellingPrice
+        ]
+      );
+
+      savedItems.push({
+        productName: product.name,
+        quantity: item.quantity,
+        remainingStock: Number(updated.rows[0].quantity)
+      });
+    }
+
+    await client.query('COMMIT');
+    transactionStarted = false;
+
+    return res.status(201).json({
+      message: 'Stock transfer recorded successfully',
+      transferId,
+      destination: DESTINATION_SHOP,
+      items: savedItems
+    });
+
+  } catch (error) {
+    console.error('Transfer recording error:', error.message);
+
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Transfer rollback failed:', rollbackError.message);
+      }
+    }
+
+    return res.status(error.status || 500).json({
+      error: error.status
+        ? error.message
+        : 'Could not record stock transfer'
+    });
+
+  } finally {
+    if (client) {
+      client.release();
+    }
+  }
+});
+
+module.exports = {
+  router,
+  initializeTransferTables
+};
