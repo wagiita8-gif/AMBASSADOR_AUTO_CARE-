@@ -39,25 +39,87 @@
       !auth?.authenticated ||
       !auth.token ||
       !auth.shopId
-    ) return null;
+    ) {
+      return null;
+    }
 
     return auth;
   }
 
-  function productOptions() {
-    const products = window.db?.products || [];
+  function getProducts() {
+    return Array.isArray(window.db?.products)
+      ? window.db.products
+      : [];
+  }
 
-    return '<option value="">Choose product</option>' +
-      products.map(product => `
+  // --------------------------------------------------
+  // PRODUCT DROPDOWN
+  // --------------------------------------------------
+
+  function productOptions() {
+    const products = getProducts();
+
+    if (!products.length) {
+      return `
+        <option value="">
+          No products loaded yet
+        </option>
+      `;
+    }
+
+    return `
+      <option value="">Choose product</option>
+      ${products.map(product => `
         <option value="${escapeHTML(product.id)}">
           ${escapeHTML(product.name)}
           · ${escapeHTML(product.sku || 'No SKU')}
           · Stock ${Number(product.stock || 0)}
         </option>
-      `).join('');
+      `).join('')}
+    `;
   }
 
+  function refreshProductOptions() {
+    const options = productOptions();
+
+    document.querySelectorAll('.tr-product').forEach(select => {
+      const previousValue = select.value;
+
+      select.innerHTML = options;
+
+      const stillExists = [...select.options].some(
+        option => option.value === previousValue
+      );
+
+      if (stillExists) {
+        select.value = previousValue;
+      }
+    });
+  }
+
+  async function syncProductsAndRefresh() {
+    if (!getSession()) return;
+
+    try {
+      if (typeof window.loadCloudProducts === 'function') {
+        await window.loadCloudProducts(true);
+      }
+    } catch (error) {
+      console.error('Could not refresh cloud products:', error);
+    }
+
+    refreshProductOptions();
+  }
+
+  // --------------------------------------------------
+  // ADD PRODUCT ROW
+  // --------------------------------------------------
+
   function addProductRow() {
+    const container = $('transferItemRows');
+
+    if (!container) return;
+
     const row = document.createElement('div');
 
     row.className = 'transfer-item-row';
@@ -73,22 +135,31 @@
       <label>
         Quantity
         <input class="field tr-qty"
-          type="number" min="1" step="1"
-          value="1" required>
+          type="number"
+          min="1"
+          step="1"
+          value="1"
+          required>
       </label>
 
       <label>
         Buying price / unit (KSh)
         <input class="field tr-cost"
-          type="number" min="0" step="0.01"
-          value="0" required>
+          type="number"
+          min="0"
+          step="0.01"
+          value="0"
+          required>
       </label>
 
       <label>
         Selling price / unit (KSh)
         <input class="field tr-price"
-          type="number" min="0.01" step="0.01"
-          value="0.01" required>
+          type="number"
+          min="0.01"
+          step="0.01"
+          value="0.01"
+          required>
       </label>
 
       <button class="mini tr-remove" type="button">
@@ -96,12 +167,13 @@
       </button>
     `;
 
-    $('transferItemRows').appendChild(row);
+    container.appendChild(row);
 
     row.querySelector('.tr-product')
       .addEventListener('change', event => {
-        const product = (window.db?.products || [])
-          .find(item => String(item.id) === event.target.value);
+        const product = getProducts().find(
+          item => String(item.id) === event.target.value
+        );
 
         if (!product) return;
 
@@ -127,6 +199,10 @@
     updateTotals();
   }
 
+  // --------------------------------------------------
+  // TOTALS
+  // --------------------------------------------------
+
   function updateTotals() {
     let quantity = 0;
     let buyingValue = 0;
@@ -134,23 +210,36 @@
     document.querySelectorAll('.transfer-item-row')
       .forEach(row => {
         const qty = Number(
-          row.querySelector('.tr-qty').value || 0
+          row.querySelector('.tr-qty')?.value || 0
         );
 
         const cost = Number(
-          row.querySelector('.tr-cost').value || 0
+          row.querySelector('.tr-cost')?.value || 0
         );
 
         quantity += qty;
         buyingValue += qty * cost;
       });
 
-    $('transferUnitCount').textContent = quantity;
-    $('transferBuyingTotal').textContent = money(buyingValue);
+    if ($('transferUnitCount')) {
+      $('transferUnitCount').textContent = quantity;
+    }
+
+    if ($('transferBuyingTotal')) {
+      $('transferBuyingTotal').textContent = money(buyingValue);
+    }
   }
 
+  // --------------------------------------------------
+  // TRANSFER HISTORY
+  // --------------------------------------------------
+
   function renderHistory() {
-    $('transferRows').innerHTML = transfers.map(transfer => {
+    const rows = $('transferRows');
+
+    if (!rows) return;
+
+    rows.innerHTML = transfers.map(transfer => {
       const items = transfer.items || [];
 
       const details = items.map(item => `
@@ -172,31 +261,48 @@
 
       return `
         <tr>
-          <td>${escapeHTML(String(transfer.transfer_date || '').slice(0, 10))}</td>
+          <td>
+            ${escapeHTML(
+              String(transfer.transfer_date || '').slice(0, 10)
+            )}
+          </td>
+
           <td>${escapeHTML(transfer.transferred_by)}</td>
+
           <td>Balozi Auto Care</td>
+
           <td>
             <div class="transfer-history-items">
               ${details}
             </div>
           </td>
+
           <td>${money(total)}</td>
+
           <td>${escapeHTML(transfer.notes || '—')}</td>
         </tr>
       `;
     }).join('') ||
       '<tr><td colspan="6">No transfers recorded yet.</td></tr>';
 
-    $('transferHistoryCount').textContent =
-      transfers.length + ' transfer(s)';
+    if ($('transferHistoryCount')) {
+      $('transferHistoryCount').textContent =
+        transfers.length + ' transfer(s)';
+    }
   }
+
+  // --------------------------------------------------
+  // LOAD TRANSFER REGISTER
+  // --------------------------------------------------
 
   async function loadTransfers() {
     const auth = getSession();
 
     if (!auth) {
-      $('transferStatus').textContent =
-        'Sign in to view the transfer register.';
+      if ($('transferStatus')) {
+        $('transferStatus').textContent =
+          'Sign in to view the transfer register.';
+      }
       return;
     }
 
@@ -238,9 +344,13 @@
 
     } catch (error) {
       $('transferStatus').textContent = error.message;
-      console.error(error);
+      console.error('Transfer history error:', error);
     }
   }
+
+  // --------------------------------------------------
+  // RECORD TRANSFER
+  // --------------------------------------------------
 
   async function saveTransfer(event) {
     event.preventDefault();
@@ -255,15 +365,26 @@
       return window.toast?.('Connect to the internet first.');
     }
 
+    const products = getProducts();
+
+    if (!products.length) {
+      return window.toast?.(
+        'Products have not loaded. Refresh the product list first.'
+      );
+    }
+
     const items = [];
     const seen = new Set();
 
-    for (const row of document.querySelectorAll('.transfer-item-row')) {
+    for (
+      const row of document.querySelectorAll('.transfer-item-row')
+    ) {
       const productId =
         row.querySelector('.tr-product').value;
 
-      const product = (window.db?.products || [])
-        .find(item => String(item.id) === productId);
+      const product = products.find(
+        item => String(item.id) === productId
+      );
 
       const quantity =
         Number(row.querySelector('.tr-qty').value);
@@ -275,7 +396,9 @@
         Number(row.querySelector('.tr-price').value);
 
       if (!product) {
-        return window.toast?.('Choose a product in every row.');
+        return window.toast?.(
+          'Choose a product in every row.'
+        );
       }
 
       if (seen.has(productId)) {
@@ -285,7 +408,9 @@
       }
 
       if (!Number.isSafeInteger(quantity) || quantity <= 0) {
-        return window.toast?.('Enter a valid whole-number quantity.');
+        return window.toast?.(
+          'Enter a valid whole-number quantity.'
+        );
       }
 
       if (quantity > Number(product.stock || 0)) {
@@ -368,20 +493,22 @@
       addProductRow();
 
       await loadTransfers();
-
-      if (typeof window.loadCloudProducts === 'function') {
-        await window.loadCloudProducts(true);
-      }
+      await syncProductsAndRefresh();
 
     } catch (error) {
       window.toast?.(error.message);
-      console.error(error);
+      console.error('Transfer save error:', error);
 
     } finally {
       button.disabled = false;
-      button.textContent = 'Record transfer & deduct stock';
+      button.textContent =
+        'Record transfer & deduct stock';
     }
   }
+
+  // --------------------------------------------------
+  // INITIALIZE
+  // --------------------------------------------------
 
   function init() {
     if (!$('transferForm')) return;
@@ -399,19 +526,38 @@
 
     addProductRow();
 
+    // Refresh dropdown whenever cloud products finish loading.
+    document.addEventListener(
+      'pos:products-loaded',
+      refreshProductOptions
+    );
+
+    // When a user signs in, load products before refreshing dropdown.
+    document.addEventListener(
+      'pos:authenticated',
+      async () => {
+        await syncProductsAndRefresh();
+        await loadTransfers();
+      }
+    );
+
+    // Also handle an already-authenticated session.
+    if (getSession()) {
+      syncProductsAndRefresh();
+      loadTransfers();
+    }
+
+    // Refresh the register when the user opens its page.
     document.addEventListener('click', event => {
       if (event.target.closest('[data-page="transfers"]')) {
         loadTransfers();
+        syncProductsAndRefresh();
       }
     });
 
-    document.addEventListener(
-      'pos:authenticated',
-      loadTransfers
-    );
-
     window.addEventListener('online', () => {
       if ($('page-transfers')?.classList.contains('active')) {
+        syncProductsAndRefresh();
         loadTransfers();
       }
     });
