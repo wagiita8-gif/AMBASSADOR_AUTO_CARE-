@@ -375,6 +375,7 @@ const titles = {
   inventory:'Inventory',
   suppliers:'Suppliers',
   purchases:'Purchases',
+  transfers:'Stock Transfers',
   customers:'Customers & Credit',
   expenses:'Expenses & Charges',
   cash:'Cash Register',
@@ -4423,4 +4424,16 @@ if (getAuth()) {
   startCloudSync();
 }
     
+
+// --------------------------------------------------
+// STOCK TRANSFERS UI CONNECTION
+// --------------------------------------------------
+
+Object.defineProperty(window, 'db', {
+  configurable: true,
+  get: () => db
+});
+
+window.toast = toast;
+window.loadCloudProducts = loadCloudProducts;
 
