@@ -1406,7 +1406,25 @@ app.use(
   },
   expenseRouter
 );
+// --------------------------------------------------
+// STOCK TRANSFER REGISTER
+// --------------------------------------------------
 
+const {
+  router: transfersRouter,
+  initializeTransferTables
+} = require("./routes/transfers");
+
+app.use(
+  "/api/shops/:shopId",
+  authenticateToken,
+  requireShopRole(["owner", "manager", "staff"]),
+  (req, res, next) => {
+    req.shopId = req.params.shopId;
+    next();
+  },
+  transfersRouter
+);
 // --------------------------------------------------
 // SERVER START
 // --------------------------------------------------
@@ -1446,7 +1464,7 @@ async function startServer() {
     await initializeSalesTables(pool);
     await initializePurchaseTables(pool);
     await initializeExpenseTables(pool);
-
+    await initializeTransferTables(pool);
     app.listen(PORT, () => {
       console.log(
         `Ambassadors Auto Care API running on port ${PORT}`
