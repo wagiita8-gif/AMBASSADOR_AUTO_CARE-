@@ -5,10 +5,32 @@ const { randomUUID } = require('crypto');
 
 const router = express.Router();
 
+const DESTINATION_SHOP = 'Balozi Auto Care';
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const DESTINATION_SHOP = 'Balozi Auto Care';
+// --------------------------------------------------
+// VALIDATION
+// --------------------------------------------------
+
+function isValidDateOnly(value) {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value)
+  ) {
+    return false;
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
 
 // --------------------------------------------------
 // DATABASE INITIALIZATION
@@ -26,7 +48,6 @@ async function initializeTransferTables(pool) {
       created_by UUID NOT NULL,
       notes TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
       UNIQUE (shop_id, request_id)
     );
 
@@ -42,7 +63,6 @@ async function initializeTransferTables(pool) {
       unit_cost NUMERIC(12,2) NOT NULL CHECK (unit_cost >= 0),
       unit_selling_price NUMERIC(12,2) NOT NULL
         CHECK (unit_selling_price > 0),
-
       UNIQUE (transfer_id, product_id)
     );
 
@@ -105,7 +125,7 @@ router.get('/transfers', async (req, res) => {
 });
 
 // --------------------------------------------------
-// RECORD A MULTI-PRODUCT TRANSFER
+// RECORD MULTI-PRODUCT TRANSFER
 // --------------------------------------------------
 
 router.post('/transfers', async (req, res) => {
@@ -120,17 +140,15 @@ router.post('/transfers', async (req, res) => {
   if (
     typeof requestId !== 'string' ||
     !UUID_PATTERN.test(requestId) ||
-    typeof transferDate !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(transferDate) ||
-    new Date(transferDate + 'T00:00:00Z').toISOString().slice(0, 10)
-      !== transferDate ||
+    !isValidDateOnly(transferDate) ||
     typeof transferredBy !== 'string' ||
     !transferredBy.trim() ||
     transferredBy.trim().length > 150 ||
     !Array.isArray(items) ||
     items.length === 0 ||
     items.length > 100 ||
-    typeof notes !== 'string'
+    typeof notes !== 'string' ||
+    notes.length > 2000
   ) {
     return res.status(400).json({
       error: 'Invalid transfer details'
@@ -191,7 +209,7 @@ router.post('/transfers', async (req, res) => {
       [req.shopId, requestId]
     );
 
-    if (existing.rows.length) {
+    if (existing.rows.length > 0) {
       await client.query('COMMIT');
       transactionStarted = false;
 
@@ -202,13 +220,9 @@ router.post('/transfers', async (req, res) => {
       });
     }
 
-    // Lock all selected products before checking stock.
+    // Lock selected products before checking stock.
     const productResult = await client.query(
-      `SELECT
-         id,
-         sku,
-         name,
-         quantity
+      `SELECT id, sku, name, quantity
        FROM products
        WHERE shop_id = $1
          AND id = ANY($2::uuid[])
@@ -232,7 +246,7 @@ router.post('/transfers', async (req, res) => {
       ])
     );
 
-    // Check every quantity before changing any stock.
+    // Check all quantities before changing stock.
     for (const item of items) {
       const product = products.get(item.productId);
 
@@ -339,7 +353,10 @@ router.post('/transfers', async (req, res) => {
       try {
         await client.query('ROLLBACK');
       } catch (rollbackError) {
-        console.error('Transfer rollback failed:', rollbackError.message);
+        console.error(
+          'Transfer rollback failed:',
+          rollbackError.message
+        );
       }
     }
 
