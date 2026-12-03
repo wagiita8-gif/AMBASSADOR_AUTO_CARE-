@@ -11,13 +11,14 @@
 <aside class="sidebar">
  <div class="brand"><div class="mark">A</div><div><b>AMBASSADORS</b><small>AUTO CARE · POS</small></div></div>
  <div class="navlabel">WORKSPACE</div><nav class="nav" id="nav">
- <button class="active" data-page="home">▦ &nbsp; Dashboard</button><button data-page="products">▤ &nbsp; Products</button><button data-page="sales">🛒 &nbsp; Sales & Checkout</button><button data-page="inventory">◫ &nbsp; Inventory</button><button data-page="suppliers">♧ &nbsp; Suppliers</button><button data-page="purchases">＋ &nbsp; Purchases</button><button data-page="customers">♙ &nbsp; Customers</button>
+ <button class="active" data-page="home">▦ &nbsp; Dashboard</button><button data-page="products">▤ &nbsp; Products</button><button data-page="sales">🛒 &nbsp; Sales & Checkout</button><button data-page="inventory">◫ &nbsp; Inventory</button><button data-page="suppliers">♧ &nbsp; Suppliers</button><button data-page="purchases">＋ &nbsp; Purchases</button> <button data-page="transfers">⇄ &nbsp; Stock Transfers</button>    <button data-page="customers">♙ &nbsp; Customers</button>
   <div class="navlabel">MANAGEMENT</div>
 <button data-page="staff" id="staffNavItem" hidden>♙ &nbsp; Staff Management</button>
 <button data-page="expenses">↗ &nbsp; Expenses & Charges</button>
 <button data-page="cash">▣ &nbsp; Cash Register</button>
 <button data-page="reports">▥ &nbsp; Reports</button>
 <button data-page="settings">⚙ &nbsp; Settings & Backup</button>
+  
  </nav><div class="sidefoot"><b>Ambassadors Auto Care</b><div class="muted">Nakuru, Kenya · KSh</div><div class="muted" style="margin-top:7px">Local functional prototype</div></div>
 </aside>
 <main class="main">
@@ -49,6 +50,135 @@
 <section class="page" id="page-inventory"><div class="pagehead"><div><h1>Inventory</h1><p class="intro">Review stock, reorder levels and make physical count adjustments.</p></div></div><div class="card tablewrap"><table><thead><tr><th>PRODUCT</th><th>SKU</th><th>ON HAND</th><th>REORDER LEVEL</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="inventoryRows"></tbody></table></div></section>
 <section class="page" id="page-suppliers"><div class="pagehead"><div><h1>Suppliers</h1><p class="intro">Supplier directory, product links and outstanding balances.</p></div><button class="btn primary" data-action="add-supplier">＋ Add supplier</button></div><div class="card tablewrap"><table><thead><tr><th>SUPPLIER</th><th>PHONE</th><th>EMAIL</th><th>OUTSTANDING</th><th>ACTION</th></tr></thead><tbody id="supplierRows"></tbody></table></div><div class="card" style="margin-top:13px"><div class="panelhead"><h2>Supplier payment history</h2></div><div class="tablewrap"><table><thead><tr><th>DATE</th><th>SUPPLIER</th><th>AMOUNT</th><th>METHOD</th><th>REFERENCE</th></tr></thead><tbody id="supplierPaymentRows"></tbody></table></div></div></section>
 <section class="page" id="page-purchases"><div class="pagehead"><div><h1>Purchases & Stock Receiving</h1><p class="intro">Record supplier invoices, stock received and payments due.</p></div><button class="btn primary" data-action="add-purchase">＋ Record purchase</button></div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="card"><div class="statlabel">Purchase value</div><div class="statvalue" id="purchaseTotal">KSh 0</div></div><div class="card"><div class="statlabel">Supplier balances</div><div class="statvalue" id="supplierDue">KSh 0</div></div></div><div class="card tablewrap"><table><thead><tr><th>DATE</th><th>INVOICE</th><th>SUPPLIER</th><th>ITEMS</th><th>TOTAL</th><th>PAID</th><th>BALANCE</th><th>ACTION</th></tr></thead><tbody id="purchaseRows"></tbody></table></div></section>
+<section class="page" id="page-transfers">
+
+  <div class="pagehead">
+    <div>
+      <h1>Stock Transfers</h1>
+      <p class="intro">
+        Record stock sent from Ambassadors Auto Care to Balozi Auto Care.
+        Transfers are separate from sales.
+      </p>
+    </div>
+  </div>
+
+  <div class="transfer-destination">
+    <b>Destination:</b> Balozi Auto Care
+    <span>· Source stock is deducted when recorded.</span>
+  </div>
+
+  <div class="card transfer-form-card">
+
+    <div class="panelhead">
+      <div>
+        <h2>New transfer register entry</h2>
+        <small>One transfer can contain several products</small>
+      </div>
+    </div>
+
+    <form id="transferForm">
+
+      <div class="formgrid transfer-header-fields">
+
+        <label>
+          Transfer date
+          <input class="field" id="transferDate"
+            type="date" required>
+        </label>
+
+        <label>
+          Transferred by
+          <input class="field" id="transferredBy"
+            type="text" maxlength="150"
+            placeholder="Name of person who transferred stock"
+            required>
+        </label>
+
+      </div>
+
+      <div class="transfer-items-heading">
+        <b>Products being transferred</b>
+
+        <button class="btn secondary"
+          type="button" id="addTransferItem">
+          ＋ Add another product
+        </button>
+      </div>
+
+      <div id="transferItemRows"
+        class="transfer-item-rows"></div>
+
+      <label class="transfer-notes">
+        Notes (optional)
+        <textarea class="field" id="transferNotes"
+          rows="2" maxlength="2000"
+          placeholder="Optional transfer notes"></textarea>
+      </label>
+
+      <div class="transfer-summary">
+        <span>
+          <b id="transferUnitCount">0</b> units
+        </span>
+
+        <span>
+          Buying value:
+          <b id="transferBuyingTotal">KSh 0.00</b>
+        </span>
+      </div>
+
+      <button class="btn primary"
+        id="saveTransfer" type="submit">
+        Record transfer & deduct stock
+      </button>
+
+      <p class="notice">
+        This creates a transfer record, not a sale.
+        It does not add revenue or appear in Sales History.
+        An internet connection is required.
+      </p>
+
+    </form>
+  </div>
+
+  <div class="card transfer-history-card">
+
+    <div class="panelhead">
+      <div>
+        <h2>Transfer history</h2>
+        <small id="transferHistoryCount">0 transfers</small>
+      </div>
+
+      <button class="btn secondary"
+        id="refreshTransfers" type="button">
+        Refresh
+      </button>
+    </div>
+
+    <p class="notice" id="transferStatus">
+      Sign in to load the cloud transfer register.
+    </p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>DATE</th>
+            <th>TRANSFERRED BY</th>
+            <th>DESTINATION</th>
+            <th>PRODUCTS</th>
+            <th>BUYING VALUE</th>
+            <th>NOTES</th>
+          </tr>
+        </thead>
+
+        <tbody id="transferRows"></tbody>
+      </table>
+    </div>
+
+  </div>
+
+</section>
+ 
 <section class="page" id="page-customers"><div class="pagehead"><div><h1>Customers & Credit</h1><p class="intro">Customer contacts, outstanding credit and payment history.</p></div><button class="btn primary" data-action="add-customer">＋ Add customer</button></div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="card"><div class="statlabel">Total customer credit outstanding</div><div class="statvalue" id="creditTotal">KSh 0</div></div><div class="card"><div class="statlabel">Customers with balances</div><div class="statvalue" id="creditCustomers">0</div></div></div><div class="card tablewrap"><table><thead><tr><th>CUSTOMER</th><th>PHONE</th><th>OPEN CREDIT</th><th>PAID</th><th>BALANCE</th><th>ACTION</th></tr></thead><tbody id="customerRows"></tbody></table></div><div class="card" style="margin-top:13px"><div class="panelhead"><h2>Credit payment history</h2></div><div class="tablewrap"><table><thead><tr><th>DATE</th><th>CUSTOMER</th><th>AMOUNT</th><th>METHOD</th><th>REFERENCE</th></tr></thead><tbody id="creditPaymentRows"></tbody></table></div></div></section>
 <section class="page" id="page-expenses"><div class="pagehead"><div><h1>Expenses & Charges</h1><p class="intro">Record operating costs and recurring shop charges.</p></div><button class="btn primary" data-action="add-expense">＋ Record entry</button></div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="card"><div class="statlabel">Active expenses</div><div class="statvalue" id="expenseTotal">KSh 0</div></div><div class="card"><div class="statlabel">Entries recorded</div><div class="statvalue" id="expenseCount">0</div></div></div><div class="card tablewrap"><table><thead><tr><th>DATE</th><th>TYPE</th><th>CATEGORY</th><th>DESCRIPTION</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="expenseRows"></tbody></table></div></section>
 <section class="page" id="page-cash"><div class="pagehead"><div><h1>Cash Register</h1><p class="intro">Track opening float, cash movements and closing balance.</p></div></div><div class="stats" style="grid-template-columns:repeat(3,1fr)"><div class="card"><div class="statlabel">Register status</div><div class="statvalue" id="cashStatus">Closed</div></div><div class="card"><div class="statlabel">Opening float</div><div class="statvalue" id="cashOpening">KSh 0</div></div><div class="card"><div class="statlabel">Expected cash</div><div class="statvalue" id="cashExpected">KSh 0</div></div></div><div class="toolbar"><button class="btn primary" id="openCash">Open register</button><button class="btn secondary" id="cashIn">Cash in</button><button class="btn secondary" id="cashOut">Cash out</button><button class="btn danger" id="closeCash">Close register</button></div><div class="card tablewrap"><div class="panelhead"><h2>Cash movement history</h2></div><table><thead><tr><th>DATE</th><th>TYPE</th><th>AMOUNT</th><th>NOTE</th></tr></thead><tbody id="cashRows"></tbody></table></div></section>
@@ -199,5 +329,6 @@ if ('serviceWorker' in navigator) {
 </script>
  <script src="auth.js" defer></script>
 <script src="script.js" defer></script>
+ <script src="transfers-ui.js" defer></script>
  <script src="analytics-ui.js" defer></script>
 </body></html>
