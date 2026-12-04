@@ -324,21 +324,43 @@ router.post("/sales/:saleId/returns", async (req, res) => {
         );
       }
 
+      
       const subtotal = Number(sale.subtotal);
+      const discount = Number(sale.discount || 0);
 
-      if (subtotal <= 0) {
-        throw new Error("Sale subtotal is invalid.");
+      if (
+        subtotal <= 0 ||
+        discount < 0 ||
+        discount > subtotal
+      ) {
+        throw new Error("Sale subtotal or discount is invalid.");
       }
 
-      const effectiveUnitPrice =
+      // Use the ORIGINAL discounted selling value.
+      // Do not use sale.total because it decreases after each return.
+      const originalNetLineCents = Math.round(
         Number(soldItem.line_total) *
-        (Number(sale.total) / subtotal) /
-        soldQuantity;
-
-      const lineRefundCents = Math.round(
-        effectiveUnitPrice * returnQuantity * 100
+        ((subtotal - discount) / subtotal) *
+        100
       );
 
+      // Calculate the cumulative refund to avoid rounding drift
+      // when the same product is returned in multiple batches.
+      const previouslyRefundedCents = Math.round(
+        originalNetLineCents *
+        (previouslyReturned / soldQuantity)
+      );
+
+      const cumulativelyRefundedCents = Math.round(
+        originalNetLineCents *
+        ((previouslyReturned + returnQuantity) / soldQuantity)
+      );
+
+      const lineRefundCents =
+        cumulativelyRefundedCents - previouslyRefundedCents;
+
+      const effectiveUnitPrice =
+        lineRefundCents / 100 / returnQuantity;
       returnTotalCents += lineRefundCents;
 
       const productResult = await client.query(
