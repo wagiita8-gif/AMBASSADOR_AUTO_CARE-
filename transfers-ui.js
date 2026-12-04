@@ -655,7 +655,13 @@ async function cancelTransfer(transferId) {
 
     $('refreshTransfers')
       .addEventListener('click', loadTransfers);
+    $('transferRows').addEventListener('click', event => {
+      const button = event.target.closest('.tr-cancel');
 
+      if (!button) return;
+
+      cancelTransfer(button.dataset.transferId);
+    });
     addProductRow();
 
     // Refresh dropdown whenever cloud products finish loading.
