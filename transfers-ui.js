@@ -417,7 +417,69 @@
       console.error('Transfer history error:', error);
     }
   }
+// --------------------------------------------------
+// CANCEL TRANSFER
+// --------------------------------------------------
 
+async function cancelTransfer(transferId) {
+  const auth = getSession();
+
+  if (!auth) {
+    return window.toast?.('Please sign in first.');
+  }
+
+  const reason = window.prompt(
+    'Why are you canceling this transfer?'
+  );
+
+  if (reason === null) return;
+
+  if (!reason.trim()) {
+    return window.toast?.('A cancellation reason is required.');
+  }
+
+  if (!window.confirm(
+    'Cancel this transfer and restore its quantities to source stock?'
+  )) {
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      `${API}/api/shops/${auth.shopId}/transfers/${encodeURIComponent(transferId)}/cancel`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          reason: reason.trim()
+        })
+      }
+    );
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || 'Transfer could not be canceled.'
+      );
+    }
+
+    window.toast?.(
+      'Transfer canceled. Source stock has been restored.'
+    );
+
+    await loadTransfers();
+    await syncProductsAndRefresh();
+
+  } catch (error) {
+    window.toast?.(error.message);
+    console.error('Transfer cancellation error:', error);
+  }
+}
   // --------------------------------------------------
   // RECORD TRANSFER
   // --------------------------------------------------
