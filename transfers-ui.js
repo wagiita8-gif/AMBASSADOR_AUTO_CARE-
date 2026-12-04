@@ -304,6 +304,8 @@
           Number(item.unitCost || 0);
       }, 0);
 
+         const canceled = Boolean(transfer.canceled_at);
+
       return `
         <tr>
           <td>
@@ -324,11 +326,34 @@
 
           <td>${money(total)}</td>
 
-          <td>${escapeHTML(transfer.notes || '—')}</td>
+          <td>
+            ${escapeHTML(transfer.notes || '—')}
+
+            ${canceled ? `
+              <p class="notice">CANCELLED · Stock restored</p>
+              <small>
+                Reason: ${escapeHTML(
+                  transfer.cancellation_reason || '—'
+                )}
+              </small>
+            ` : ''}
+          </td>
+
+          <td>
+            ${canceled
+              ? '<span>Cancelled</span>'
+              : `<button
+                  class="btn danger tr-cancel"
+                  type="button"
+                  data-transfer-id="${escapeHTML(transfer.id)}">
+                  Cancel transfer
+                </button>`
+            }
+          </td>
         </tr>
       `;
     }).join('') ||
-      '<tr><td colspan="6">No transfers recorded yet.</td></tr>';
+      '<tr><td colspan="7">No transfers recorded yet.</td></tr>';
 
     if ($('transferHistoryCount')) {
       $('transferHistoryCount').textContent =
