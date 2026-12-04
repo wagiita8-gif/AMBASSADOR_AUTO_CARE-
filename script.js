@@ -3145,6 +3145,7 @@ async function editSale(id) {
 
   const productIndex = Number(productInput);
 
+  
   if (
     !Number.isInteger(productIndex) ||
     productIndex < 1 ||
@@ -3154,6 +3155,7 @@ async function editSale(id) {
   }
 
   const selectedProduct = availableProducts[productIndex - 1];
+  
   // SELLING PRICE
   const priceInput = prompt(
     `Selling price for ${selectedProduct.name} (KSh):`,
