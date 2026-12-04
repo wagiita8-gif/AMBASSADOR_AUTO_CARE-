@@ -134,7 +134,134 @@ router.get('/transfers', async (req, res) => {
     });
   }
 });
+// --------------------------------------------------
+// CANCEL A TRANSFER AND RESTORE SOURCE STOCK
+// --------------------------------------------------
 
+router.patch('/transfers/:transferId/cancel', async (req, res) => {
+  const { transferId } = req.params;
+  const { reason } = req.body;
+
+  if (!['owner', 'manager'].includes(req.shopRole)) {
+    return res.status(403).json({
+      error: 'Only the owner or manager can cancel a transfer'
+    });
+  }
+
+  if (
+    typeof reason !== 'string' ||
+    !reason.trim() ||
+    reason.trim().length > 500
+  ) {
+    return res.status(400).json({
+      error: 'Enter a cancellation reason (maximum 500 characters)'
+    });
+  }
+
+  let client;
+  let transactionStarted = false;
+
+  try {
+    client = await req.app.locals.pool.connect();
+
+    await client.query('BEGIN');
+    transactionStarted = true;
+
+    const transferResult = await client.query(
+      `SELECT id, canceled_at
+       FROM stock_transfers
+       WHERE id = $1 AND shop_id = $2
+       FOR UPDATE`,
+      [transferId, req.shopId]
+    );
+
+    if (transferResult.rows.length === 0) {
+      const error = new Error('Transfer not found');
+      error.status = 404;
+      throw error;
+    }
+
+    if (transferResult.rows[0].canceled_at) {
+      const error = new Error('This transfer has already been canceled');
+      error.status = 409;
+      throw error;
+    }
+
+    const itemsResult = await client.query(
+      `SELECT product_id, quantity
+       FROM stock_transfer_items
+       WHERE transfer_id = $1 AND shop_id = $2
+       ORDER BY product_id`,
+      [transferId, req.shopId]
+    );
+
+    if (itemsResult.rows.length === 0) {
+      const error = new Error('Transfer has no items to reverse');
+      error.status = 409;
+      throw error;
+    }
+
+    for (const item of itemsResult.rows) {
+      const restored = await client.query(
+        `UPDATE products
+         SET quantity = quantity + $1
+         WHERE id = $2 AND shop_id = $3
+         RETURNING id`,
+        [Number(item.quantity), item.product_id, req.shopId]
+      );
+
+      if (restored.rows.length !== 1) {
+        const error = new Error(
+          'A product from this transfer no longer exists. No changes were saved.'
+        );
+        error.status = 409;
+        throw error;
+      }
+    }
+
+    await client.query(
+      `UPDATE stock_transfers
+       SET canceled_at = NOW(),
+           canceled_by = $1,
+           cancellation_reason = $2
+       WHERE id = $3 AND shop_id = $4`,
+      [req.user.userId, reason.trim(), transferId, req.shopId]
+    );
+
+    await client.query('COMMIT');
+    transactionStarted = false;
+
+    return res.status(200).json({
+      message: 'Transfer canceled and source stock restored',
+      transferId
+    });
+
+  } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error(
+          'Transfer cancellation rollback failed:',
+          rollbackError.message
+        );
+      }
+    }
+
+    console.error('Transfer cancellation error:', error.message);
+
+    return res.status(error.status || 500).json({
+      error: error.status
+        ? error.message
+        : 'Could not cancel transfer'
+    });
+
+  } finally {
+    if (client) {
+      client.release();
+    }
+  }
+});
 // --------------------------------------------------
 // RECORD MULTI-PRODUCT TRANSFER
 // --------------------------------------------------
