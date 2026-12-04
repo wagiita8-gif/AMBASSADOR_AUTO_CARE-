@@ -3131,31 +3131,67 @@ async function editSale(id) {
     }
   });
 
-  const productOptions = availableProducts
-    .map((product, index) =>
-      `${index + 1}. ${product.name} (${product.sku || "No SKU"})`
-    )
-    .join("\n");
+    // PAGINATED PRODUCT SELECTION
+  const pageSize = 12;
+  let productPage = 0;
+  let productIndex = 0;
 
-  const productInput = prompt(
-    `SELECT REPLACEMENT PRODUCT:\n\n${productOptions}\n\nEnter product number:`
-  );
+  while (true) {
+    const start = productPage * pageSize;
+    const pageProducts = availableProducts.slice(
+      start,
+      start + pageSize
+    );
 
-  if (cancel(productInput)) return;
+    const totalPages = Math.ceil(
+      availableProducts.length / pageSize
+    );
 
-  const productIndex = Number(productInput);
+    const productOptions = pageProducts
+      .map((product, index) =>
+        `${start + index + 1}. ${product.name} (${product.sku || "No SKU"})`
+      )
+      .join("\n");
 
-  
-  if (
-    !Number.isInteger(productIndex) ||
-    productIndex < 1 ||
-    productIndex > availableProducts.length
-  ) {
-    return toast("Invalid product selection.");
+    const input = prompt(
+      `SELECT REPLACEMENT PRODUCT\n` +
+      `Page ${productPage + 1} of ${totalPages}\n\n` +
+      productOptions +
+      `\n\nEnter product number.\nN = Next page\nP = Previous page\n0 = Cancel`
+    );
+
+    if (input === null) return;
+
+    const choice = input.trim().toLowerCase();
+
+    if (choice === "n") {
+      if (productPage < totalPages - 1) productPage++;
+      continue;
+    }
+
+    if (choice === "p") {
+      if (productPage > 0) productPage--;
+      continue;
+    }
+
+    if (choice === "0") return;
+
+    const number = Number(choice);
+
+    if (
+      !Number.isInteger(number) ||
+      number < start + 1 ||
+      number > start + pageProducts.length
+    ) {
+      toast("Invalid product number.");
+      continue;
+    }
+
+    productIndex = number;
+    break;
   }
 
   const selectedProduct = availableProducts[productIndex - 1];
-  
   // SELLING PRICE
   const priceInput = prompt(
     `Selling price for ${selectedProduct.name} (KSh):`,
