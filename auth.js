@@ -314,14 +314,16 @@ if (identity) {
 
   identity.append(email, role);
 }
-    const indicator = document.getElementById('connection');
+    
+    }const indicator = document.getElementById('connection');
 
-    if (indicator) {
-      indicator.textContent = '● AUTHENTICATED';
-      document.dispatchEvent(
+if (indicator) {
+  indicator.textContent = '● AUTHENTICATED';
+}
+
+document.dispatchEvent(
   new CustomEvent('pos:authenticated')
 );
-    }
   }
 
   function lock(messageText = '') {
