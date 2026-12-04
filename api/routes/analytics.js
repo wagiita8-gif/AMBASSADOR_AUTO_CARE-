@@ -45,33 +45,76 @@ router.get('/analytics/summary', async (req, res) => {
       [shopId, startDate, endDate]
     );
 
-    // ITEM COST AND GROSS PROFIT.
+
+    // ITEM COST AND GROSS PROFIT AFTER DISCOUNTS AND RETURNS.
     const profitResult = await pool.query(
-      `SELECT
+      `WITH returned AS (
+         SELECT
+           sri.sale_item_id,
+           COALESCE(SUM(sri.quantity), 0) AS returned_quantity,
+           COALESCE(
+             SUM(
+               CASE
+                 WHEN sri.item_condition = 'resalable'
+                 THEN sri.quantity
+                 ELSE 0
+               END
+             ), 0
+           ) AS resalable_quantity,
+           COALESCE(SUM(sri.line_total), 0) AS returned_value
+         FROM sale_return_items sri
+         JOIN sale_returns sr ON sr.id = sri.return_id
+         WHERE sr.shop_id = $1
+         GROUP BY sri.sale_item_id
+       ),
+       sale_lines AS (
+         SELECT
+           si.unit_cost,
+           si.quantity,
+           si.line_total,
+           s.subtotal,
+           s.discount,
+           COALESCE(r.resalable_quantity, 0) AS resalable_quantity,
+           COALESCE(r.returned_value, 0) AS returned_value
+         FROM sale_items si
+         JOIN sales s ON s.id = si.sale_id
+         LEFT JOIN returned r ON r.sale_item_id = si.id
+         WHERE s.shop_id = $1
+           AND s.created_at >= $2::date
+           AND s.created_at < $3::date + INTERVAL '1 day'
+       )
+       SELECT
          COALESCE(SUM(
-           CASE WHEN si.unit_cost > 0
-             THEN si.unit_cost * si.quantity
-             ELSE 0 END
+           CASE
+             WHEN unit_cost > 0
+             THEN unit_cost * (quantity - resalable_quantity)
+             ELSE 0
+           END
          ), 0) AS known_cost,
 
          COALESCE(SUM(
-           CASE WHEN si.unit_cost > 0
-             THEN si.line_total - (si.unit_cost * si.quantity)
-             ELSE 0 END
+           CASE
+             WHEN unit_cost > 0
+             THEN
+               line_total
+               - CASE
+                   WHEN subtotal > 0
+                   THEN discount * (line_total / subtotal)
+                   ELSE 0
+                 END
+               - returned_value
+               - (unit_cost * (quantity - resalable_quantity))
+             ELSE 0
+           END
          ), 0) AS known_gross_profit,
 
          COUNT(*) FILTER (
-           WHERE si.unit_cost IS NULL OR si.unit_cost <= 0
+           WHERE unit_cost IS NULL OR unit_cost <= 0
          )::int AS items_without_cost
 
-       FROM sale_items si
-       JOIN sales s ON s.id = si.sale_id
-       WHERE s.shop_id = $1
-         AND s.created_at >= $2::date
-         AND s.created_at < $3::date + INTERVAL '1 day'`,
+       FROM sale_lines`,
       [shopId, startDate, endDate]
     );
-
     // EXPENSES: exclude voided records.
     const expensesResult = await pool.query(
       `SELECT
