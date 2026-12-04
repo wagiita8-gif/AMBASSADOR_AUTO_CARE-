@@ -96,6 +96,9 @@ router.get('/transfers', async (req, res) => {
          t.transferred_by,
          t.notes,
          t.created_at,
+         t.canceled_at,
+         t.canceled_by,
+         t.cancellation_reason,
          COALESCE(
            json_agg(
              json_build_object(
