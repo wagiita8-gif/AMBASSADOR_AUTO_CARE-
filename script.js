@@ -2724,6 +2724,7 @@ async function deleteSale(id) {
   }
 }
 
+
 async function returnSale(id) {
   const auth = getAuth();
 
@@ -2749,98 +2750,197 @@ async function returnSale(id) {
     return toast("This sale has no item details.");
   }
 
-  const itemOptions = sale.items.map(item => ({
-    value: item.saleItemId,
-    label: `${item.name} — sold: ${item.qty}`
+  const selectedItems = [];
+  const alreadySelected = new Set();
+
+  const itemOptions = sale.items.map((item, index) => ({
+    value: String(index + 1),
+    label: `${index + 1}. ${item.name} — sold: ${item.qty}`
   }));
 
-  openModal("Process sale return", [
-    {
-      name: "saleItemId",
-      label: "Product being returned",
-      type: "select",
-      options: itemOptions,
-      required: true
-    },
-    {
-      name: "quantity",
-      label: "Quantity being returned",
-      type: "number",
-      min: 0.001,
-      step: "0.001",
-      value: 1,
-      required: true
-    },
-    {
-      name: "condition",
-      label: "Item condition",
-      type: "select",
-      options: [
-        {value: "resalable", label: "Resalable — restore stock"},
-        {value: "damaged", label: "Damaged — do not restore stock"},
-        {value: "non_resalable", label: "Not resalable — do not restore stock"}
-      ],
-      required: true
-    },
-    {
-      name: "refundMethod",
-      label: "Refund method",
-      type: "select",
-      options: [
-        {value: "cash", label: "Cash"},
-        {value: "mpesa", label: "M-Pesa"},
-        {value: "card", label: "Card"},
-        {value: "bank", label: "Bank"},
-        {value: "other", label: "Other"}
-      ],
-      required: true
-    },
-    {
-      name: "reason",
-      label: "Reason for return",
-      type: "textarea",
-      placeholder: "Explain why the customer is returning this item...",
-      required: true,
-      wide: true
+  // Select multiple products for this single return.
+  while (true) {
+    const availableItems = sale.items
+      .map((item, index) => ({
+        item,
+        index
+      }))
+      .filter(({item}) =>
+        !alreadySelected.has(String(item.saleItemId))
+      );
+
+    if (!availableItems.length) {
+      break;
     }
-  ], async d => {
-    const selectedItem = sale.items.find(
-      item => String(item.saleItemId) === String(d.saleItemId)
+
+    const optionsText = availableItems.map(({item, index}) =>
+      `${index + 1}. ${item.name} — sold: ${item.qty}`
+    ).join("\n");
+
+    const choice = prompt(
+      "SELECT PRODUCT TO RETURN\n\n" +
+      optionsText +
+      "\n\nEnter the product number.\n" +
+      "Enter 0 when you have finished selecting products."
     );
 
-    if (!selectedItem) {
-      throw new Error("Invalid sale item.");
+    if (choice === null) return;
+
+    const choiceNumber = Number(choice);
+
+    if (choiceNumber === 0) {
+      if (!selectedItems.length) {
+        return toast("Select at least one product.");
+      }
+      break;
     }
 
-    const quantity = Number(d.quantity);
+    if (
+      !Number.isInteger(choiceNumber) ||
+      choiceNumber < 1 ||
+      choiceNumber > sale.items.length
+    ) {
+      toast("Invalid product number.");
+      continue;
+    }
+
+    const item = sale.items[choiceNumber - 1];
+    const itemId = String(item.saleItemId);
+
+    if (alreadySelected.has(itemId)) {
+      toast("That product has already been selected.");
+      continue;
+    }
+
+    const quantityInput = prompt(
+      `Quantity being returned for ${item.name}:\n` +
+      `Originally sold: ${item.qty}`
+    );
+
+    if (quantityInput === null) return;
+
+    const quantity = Number(quantityInput);
 
     if (
       !Number.isFinite(quantity) ||
       quantity <= 0 ||
-      quantity > Number(selectedItem.qty)
+      quantity > Number(item.qty)
     ) {
-      throw new Error("Enter a valid return quantity.");
+      toast("Enter a valid return quantity.");
+      continue;
     }
 
-    if (!d.reason.trim()) {
-      throw new Error("A return reason is required.");
+    const conditionInput = prompt(
+      `CONDITION OF ${item.name}\n\n` +
+      "1. Resalable — restore stock\n" +
+      "2. Damaged — do not restore stock\n" +
+      "3. Non-resalable — do not restore stock"
+    );
+
+    if (conditionInput === null) return;
+
+    const conditions = {
+      "1": "resalable",
+      "2": "damaged",
+      "3": "non_resalable"
+    };
+
+    const condition = conditions[conditionInput.trim()];
+
+    if (!condition) {
+      toast("Invalid condition selection.");
+      continue;
     }
 
+    selectedItems.push({
+      saleItemId: item.saleItemId,
+      quantity,
+      condition,
+      productName: item.name
+    });
+
+    alreadySelected.add(itemId);
+
+    if (availableItems.length === 1) {
+      break;
+    }
+
+    const addAnother = confirm(
+      `${item.name} added.\n\nAdd another product to this return?`
+    );
+
+    if (!addAnother) break;
+  }
+
+  if (!selectedItems.length) {
+    return toast("No products selected for return.");
+  }
+
+  const refundMethodInput = prompt(
+    "REFUND METHOD\n\n" +
+    "1. Cash\n" +
+    "2. M-Pesa\n" +
+    "3. Card\n" +
+    "4. Bank\n" +
+    "5. Other"
+  );
+
+  if (refundMethodInput === null) return;
+
+  const refundMethods = {
+    "1": "cash",
+    "2": "mpesa",
+    "3": "card",
+    "4": "bank",
+    "5": "other"
+  };
+
+  const refundMethod = refundMethods[refundMethodInput.trim()];
+
+  if (!refundMethod) {
+    return toast("Invalid refund method.");
+  }
+
+  const reason = prompt(
+    "Reason for returning these products:"
+  );
+
+  if (reason === null) return;
+
+  if (!reason.trim()) {
+    return toast("A return reason is required.");
+  }
+
+  const summary = selectedItems.map(item =>
+    `${item.productName} × ${item.quantity} — ${item.condition}`
+  ).join("\n");
+
+  const confirmation = confirm(
+    "CONFIRM SALE RETURN\n\n" +
+    `Receipt: ${sale.receipt}\n\n` +
+    "Products:\n" +
+    summary +
+    "\n\nRefund method: " + refundMethod.toUpperCase() +
+    "\nReason: " + reason.trim() +
+    "\n\nProcess all selected products together?"
+  );
+
+  if (!confirmation) return;
+
+  try {
     const result = await cloudRequest(
       `sales/${encodeURIComponent(id)}/returns`,
       {
         method: "POST",
         body: JSON.stringify({
           requestId: crypto.randomUUID(),
-          reason: d.reason.trim(),
-          refundMethod: d.refundMethod,
-          items: [
-            {
-              saleItemId: d.saleItemId,
-              quantity,
-              condition: d.condition
-            }
-          ]
+          reason: reason.trim(),
+          refundMethod,
+          items: selectedItems.map(item => ({
+            saleItemId: item.saleItemId,
+            quantity: item.quantity,
+            condition: item.condition
+          }))
         })
       }
     );
@@ -2853,11 +2953,16 @@ async function returnSale(id) {
     render();
 
     toast(
-      `Return processed. Receipt: ${result.return?.receipt || "Created"}`
+      `Return processed successfully. Receipt: ${
+        result.return?.receipt || "Created"
+      }`
     );
-  });
-}
 
+  } catch (error) {
+    console.error("Sale return failed:", error);
+    toast(error.message || "Could not process sale return.");
+  }
+}
 
 async function viewReturnHistory(id) {
   if (!getAuth()) {
