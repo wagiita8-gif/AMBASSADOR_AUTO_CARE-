@@ -95,20 +95,67 @@
     });
   }
 
+  
   async function syncProductsAndRefresh() {
-    if (!getSession()) return;
+    const auth = getSession();
 
-    try {
-      if (typeof window.loadCloudProducts === 'function') {
-        await window.loadCloudProducts(true);
-      }
-    } catch (error) {
-      console.error('Could not refresh cloud products:', error);
+    if (!auth || !navigator.onLine) {
+      refreshProductOptions();
+      return false;
     }
 
-    refreshProductOptions();
-  }
+    try {
+      const response = await fetch(
+        `${API}/api/shops/${auth.shopId}/products`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${auth.token}`,
+            Accept: 'application/json'
+          },
+          cache: 'no-store'
+        }
+      );
 
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || 'Could not load transfer products.'
+        );
+      }
+
+      if (!Array.isArray(data.products)) {
+        throw new Error('Invalid product response from server.');
+      }
+
+      transferProducts = data.products.map(product => ({
+        id: String(product.id),
+        name: product.name,
+        sku: product.sku || '',
+        stock: Number(product.quantity || 0),
+        cost: Number(product.cost_price || 0),
+        price: Number(product.selling_price || 0)
+      }));
+
+      refreshProductOptions();
+
+      $('transferStatus').textContent =
+        `${transferProducts.length} cloud products available for transfer.`;
+
+      return true;
+
+    } catch (error) {
+      console.error('Transfer product loading failed:', error);
+
+      $('transferStatus').textContent =
+        error.message || 'Could not load transfer products.';
+
+      refreshProductOptions();
+
+      return false;
+    }
+        }
   // --------------------------------------------------
   // ADD PRODUCT ROW
   // --------------------------------------------------
