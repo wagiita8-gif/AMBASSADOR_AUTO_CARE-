@@ -30,7 +30,8 @@
     ].join('-');
   }
 
-  let transfers = [];
+    let transfers = [];
+  let transferProducts = [];
 
   function getSession() {
     const auth = window.POS_AUTH;
