@@ -46,13 +46,10 @@
 
     return auth;
   }
-
   function getProducts() {
-    return Array.isArray(window.db?.products)
-      ? window.db.products
-      : [];
+    return transferProducts;
   }
-
+  
   // --------------------------------------------------
   // PRODUCT DROPDOWN
   // --------------------------------------------------
