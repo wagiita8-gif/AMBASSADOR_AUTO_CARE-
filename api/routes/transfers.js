@@ -72,6 +72,14 @@ async function initializeTransferTables(pool) {
     CREATE INDEX IF NOT EXISTS idx_stock_transfer_items_transfer
       ON stock_transfer_items(transfer_id);
   `);
+
+
+    await pool.query(`
+    ALTER TABLE stock_transfers
+      ADD COLUMN IF NOT EXISTS canceled_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS canceled_by UUID,
+      ADD COLUMN IF NOT EXISTS cancellation_reason TEXT
+  `);
 }
 
 // --------------------------------------------------
