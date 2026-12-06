@@ -421,6 +421,141 @@
 // CANCEL TRANSFER
 // --------------------------------------------------
 
+async function recordTransferReturn(transferId) {
+  const auth = getSession();
+
+  if (!auth) {
+    return window.toast?.('Please sign in first.');
+  }
+
+  const transfer = transfers.find(
+    item => String(item.id) === String(transferId)
+  );
+
+  if (!transfer) {
+    return window.toast?.('Transfer not found. Refresh the register.');
+  }
+
+  if (transfer.canceled_at) {
+    return window.toast?.('Canceled transfers cannot receive returns.');
+  }
+
+  const returnedBy = window.prompt(
+    'Who brought the products back from Balozi Auto Care?'
+  );
+
+  if (returnedBy === null) return;
+
+  if (!returnedBy.trim()) {
+    return window.toast?.('Enter the name of the person returning the items.');
+  }
+
+  const returnDate = window.prompt(
+    'Return date (YYYY-MM-DD):',
+    today()
+  );
+
+  if (returnDate === null) return;
+
+  const reason = window.prompt(
+    'Reason for returning the products:'
+  );
+
+  if (reason === null) return;
+
+  if (!reason.trim()) {
+    return window.toast?.('A return reason is required.');
+  }
+
+  const items = [];
+
+  for (const item of transfer.items || []) {
+    const original = Number(item.quantity || 0);
+    const alreadyReturned = Number(item.returnedQuantity || 0);
+    const remaining = Math.max(0, original - alreadyReturned);
+
+    if (remaining <= 0) continue;
+
+    const answer = window.prompt(
+      `How many ${item.productName} are being returned?\n` +
+      `Originally sent: ${original}\n` +
+      `Already returned: ${alreadyReturned}\n` +
+      `Still returnable: ${remaining}\n\n` +
+      'Enter 0 if none.'
+    );
+
+    if (answer === null) return;
+
+    if (!/^\d+$/.test(answer.trim())) {
+      return window.toast?.('Enter a whole number.');
+    }
+
+    const quantity = Number(answer);
+
+    if (quantity > remaining) {
+      return window.toast?.(
+        `Only ${remaining} ${item.productName} can be returned.`
+      );
+    }
+
+    if (quantity > 0) {
+      items.push({
+        productId: item.productId,
+        quantity
+      });
+    }
+  }
+
+  if (!items.length) {
+    return window.toast?.('No return quantities were entered.');
+  }
+
+  if (!window.confirm(
+    'Record this return and restore the returned quantities to Ambassadors stock?'
+  )) {
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      `${API}/api/shops/${auth.shopId}/transfers/${encodeURIComponent(transferId)}/returns`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          returnedBy: returnedBy.trim(),
+          returnDate,
+          reason: reason.trim(),
+          items
+        })
+      }
+    );
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || 'Could not record the return.'
+      );
+    }
+
+    window.toast?.(
+      'Return recorded. Ambassadors stock has been restored.'
+    );
+
+    await loadTransfers();
+    await syncProductsAndRefresh();
+
+  } catch (error) {
+    window.toast?.(error.message);
+    console.error('Transfer return error:', error);
+  }
+}
+
 async function cancelTransfer(transferId) {
   const auth = getSession();
 
