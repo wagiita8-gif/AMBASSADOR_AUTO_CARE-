@@ -101,18 +101,50 @@ router.get('/transfers', async (req, res) => {
          t.cancellation_reason,
          COALESCE(
            json_agg(
-             json_build_object(
+               json_build_object(
                'productId', i.product_id,
                'productName', i.product_name,
                'sku', i.sku,
                'quantity', i.quantity,
                'unitCost', i.unit_cost,
                'unitSellingPrice', i.unit_selling_price,
-               'buyingTotal', i.quantity * i.unit_cost
+               'buyingTotal', i.quantity * i.unit_cost,
+               'returnedQuantity', COALESCE((
+                 SELECT SUM(ri.quantity)
+                 FROM stock_transfer_return_items ri
+                 WHERE ri.transfer_id = t.id
+                   AND ri.product_id = i.product_id
+               ), 0)
              )
            ) FILTER (WHERE i.id IS NOT NULL),
            '[]'
-         ) AS items
+         ) AS items,
+         COALESCE((
+           SELECT json_agg(
+             json_build_object(
+               'id', r.id,
+               'returnDate', r.return_date,
+               'returnedBy', r.returned_by,
+               'reason', r.reason,
+               'items', (
+                 SELECT COALESCE(
+                   json_agg(
+                     json_build_object(
+                       'productName', ri.product_name,
+                       'quantity', ri.quantity
+                     )
+                   ),
+                   '[]'
+                 )
+                 FROM stock_transfer_return_items ri
+                 WHERE ri.return_id = r.id
+               )
+             )
+             ORDER BY r.created_at DESC
+           )
+           FROM stock_transfer_returns r
+           WHERE r.transfer_id = t.id
+         ), '[]') AS returns
        FROM stock_transfers t
        LEFT JOIN stock_transfer_items i
          ON i.transfer_id = t.id
@@ -134,6 +166,7 @@ router.get('/transfers', async (req, res) => {
     });
   }
 });
+             
 // --------------------------------------------------
 // CANCEL A TRANSFER AND RESTORE SOURCE STOCK
 // --------------------------------------------------
