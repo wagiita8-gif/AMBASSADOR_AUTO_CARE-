@@ -198,6 +198,250 @@ router.get('/transfers', async (req, res) => {
 });
              
 // --------------------------------------------------
+// RECORD A RETURN FROM BALOZI
+// --------------------------------------------------
+
+router.post('/transfers/:transferId/returns', async (req, res) => {
+  const { transferId } = req.params;
+  const {
+    returnedBy,
+    returnDate,
+    reason,
+    items
+  } = req.body;
+
+  if (!['owner', 'manager'].includes(req.shopRole)) {
+    return res.status(403).json({
+      error: 'Only the owner or manager can record a return'
+    });
+  }
+
+  if (
+    !UUID_PATTERN.test(transferId) ||
+    typeof returnedBy !== 'string' ||
+    !returnedBy.trim() ||
+    returnedBy.trim().length > 150 ||
+    !isValidDateOnly(returnDate) ||
+    typeof reason !== 'string' ||
+    !reason.trim() ||
+    reason.trim().length > 500 ||
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    items.length > 100
+  ) {
+    return res.status(400).json({
+      error: 'Invalid return details'
+    });
+  }
+
+  const seenProducts = new Set();
+
+  for (const item of items) {
+    if (
+      !item ||
+      typeof item.productId !== 'string' ||
+      !UUID_PATTERN.test(item.productId) ||
+      seenProducts.has(item.productId) ||
+      !Number.isSafeInteger(item.quantity) ||
+      item.quantity <= 0
+    ) {
+      return res.status(400).json({
+        error: 'Check each returned product and quantity'
+      });
+    }
+
+    seenProducts.add(item.productId);
+  }
+
+  let client;
+  let transactionStarted = false;
+
+  try {
+    client = await req.app.locals.pool.connect();
+
+    await client.query('BEGIN');
+    transactionStarted = true;
+
+    const transferResult = await client.query(
+      `SELECT id, canceled_at
+       FROM stock_transfers
+       WHERE id = $1 AND shop_id = $2
+       FOR UPDATE`,
+      [transferId, req.shopId]
+    );
+
+    if (transferResult.rows.length === 0) {
+      const error = new Error('Transfer not found');
+      error.status = 404;
+      throw error;
+    }
+
+    if (transferResult.rows[0].canceled_at) {
+      const error = new Error(
+        'A canceled transfer cannot receive returns'
+      );
+      error.status = 409;
+      throw error;
+    }
+
+    const originalResult = await client.query(
+      `SELECT
+         i.product_id,
+         i.product_name,
+         i.quantity,
+         COALESCE((
+           SELECT SUM(ri.quantity)
+           FROM stock_transfer_return_items ri
+           WHERE ri.transfer_id = i.transfer_id
+             AND ri.product_id = i.product_id
+         ), 0) AS returned_quantity
+       FROM stock_transfer_items i
+       WHERE i.transfer_id = $1
+         AND i.shop_id = $2
+       ORDER BY i.product_id`,
+      [transferId, req.shopId]
+    );
+
+    const originalItems = new Map(
+      originalResult.rows.map(item => [
+        item.product_id,
+        item
+      ])
+    );
+
+    if (originalItems.size === 0) {
+      const error = new Error('Transfer has no items');
+      error.status = 409;
+      throw error;
+    }
+
+    for (const item of items) {
+      const original = originalItems.get(item.productId);
+
+      if (!original) {
+        const error = new Error(
+          'A returned product was not part of this transfer'
+        );
+        error.status = 400;
+        throw error;
+      }
+
+      const remaining =
+        Number(original.quantity) -
+        Number(original.returned_quantity);
+
+      if (item.quantity > remaining) {
+        const error = new Error(
+          `Return quantity exceeds the remaining quantity for ${original.product_name}`
+        );
+        error.status = 409;
+        throw error;
+      }
+    }
+
+    const returnId = randomUUID();
+
+    await client.query(
+      `INSERT INTO stock_transfer_returns (
+         id,
+         transfer_id,
+         shop_id,
+         return_date,
+         returned_by,
+         created_by,
+         reason
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        returnId,
+        transferId,
+        req.shopId,
+        returnDate,
+        returnedBy.trim(),
+        req.user.userId,
+        reason.trim()
+      ]
+    );
+
+    for (const item of items) {
+      const original = originalItems.get(item.productId);
+
+      await client.query(
+        `INSERT INTO stock_transfer_return_items (
+           id,
+           return_id,
+           transfer_id,
+           shop_id,
+           product_id,
+           product_name,
+           quantity
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          randomUUID(),
+          returnId,
+          transferId,
+          req.shopId,
+          item.productId,
+          original.product_name,
+          item.quantity
+        ]
+      );
+
+      const restored = await client.query(
+        `UPDATE products
+         SET quantity = quantity + $1
+         WHERE id = $2 AND shop_id = $3
+         RETURNING id`,
+        [item.quantity, item.productId, req.shopId]
+      );
+
+      if (restored.rows.length !== 1) {
+        const error = new Error(
+          'A returned product no longer exists. No changes were saved.'
+        );
+        error.status = 409;
+        throw error;
+      }
+    }
+
+    await client.query('COMMIT');
+    transactionStarted = false;
+
+    return res.status(201).json({
+      message: 'Return recorded and source stock restored',
+      returnId,
+      transferId
+    });
+
+  } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error(
+          'Transfer return rollback failed:',
+          rollbackError.message
+        );
+      }
+    }
+
+    console.error('Transfer return error:', error.message);
+
+    return res.status(error.status || 500).json({
+      error: error.status
+        ? error.message
+        : 'Could not record transfer return'
+    });
+
+  } finally {
+    if (client) {
+      client.release();
+    }
+  }
+});
+
+// --------------------------------------------------
 // CANCEL A TRANSFER AND RESTORE SOURCE STOCK
 // --------------------------------------------------
 
