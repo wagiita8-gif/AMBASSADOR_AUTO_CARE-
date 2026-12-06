@@ -279,6 +279,7 @@
   // TRANSFER HISTORY
   // --------------------------------------------------
 
+
   function renderHistory() {
     const rows = $('transferRows');
 
@@ -286,17 +287,27 @@
 
     rows.innerHTML = transfers.map(transfer => {
       const items = transfer.items || [];
+      const returns = transfer.returns || [];
 
-      const details = items.map(item => `
-        <div class="transfer-history-item">
-          <b>${escapeHTML(item.productName)}</b>
-          <span>
-            ${Number(item.quantity)} ×
-            ${money(item.unitCost)} buying
-            · ${money(item.unitSellingPrice)} selling
-          </span>
-        </div>
-      `).join('');
+      const details = items.map(item => {
+        const quantity = Number(item.quantity || 0);
+        const returned = Number(item.returnedQuantity || 0);
+        const remaining = Math.max(0, quantity - returned);
+
+        return `
+          <div class="transfer-history-item">
+            <b>${escapeHTML(item.productName)}</b>
+            <span>
+              Sent: ${quantity}
+              · Returned: ${returned}
+              · Remaining: ${remaining}
+            </span>
+            <small>
+              ${money(item.unitCost)} buying per unit
+            </small>
+          </div>
+        `;
+      }).join('');
 
       const total = items.reduce((sum, item) => {
         return sum +
@@ -304,7 +315,32 @@
           Number(item.unitCost || 0);
       }, 0);
 
-         const canceled = Boolean(transfer.canceled_at);
+      const canceled = Boolean(transfer.canceled_at);
+
+      const returnHistory = returns.map(entry => `
+        <div class="transfer-history-item">
+          <b>Return · ${escapeHTML(
+            String(entry.returnDate || '').slice(0, 10)
+          )}</b>
+          <span>
+            Returned by: ${escapeHTML(entry.returnedBy)}
+          </span>
+          <span>
+            ${escapeHTML(entry.reason)}
+          </span>
+          ${(entry.items || []).map(item => `
+            <small>
+              ${escapeHTML(item.productName)}:
+              ${Number(item.quantity)} returned
+            </small>
+          `).join('')}
+        </div>
+      `).join('');
+
+      const canReturn = !canceled && items.some(item =>
+        Number(item.quantity || 0) >
+        Number(item.returnedQuantity || 0)
+      );
 
       return `
         <tr>
@@ -337,17 +373,34 @@
                 )}
               </small>
             ` : ''}
+
+            ${returnHistory ? `
+              <hr>
+              <b>Return history</b>
+              ${returnHistory}
+            ` : ''}
           </td>
 
           <td>
             ${canceled
               ? '<span>Cancelled</span>'
-              : `<button
+              : `
+                ${canReturn ? `
+                  <button
+                    class="btn secondary tr-return"
+                    type="button"
+                    data-transfer-id="${escapeHTML(transfer.id)}">
+                    Record return
+                  </button>
+                ` : '<span>Fully returned</span>'}
+
+                <button
                   class="btn danger tr-cancel"
                   type="button"
                   data-transfer-id="${escapeHTML(transfer.id)}">
                   Cancel transfer
-                </button>`
+                </button>
+              `
             }
           </td>
         </tr>
