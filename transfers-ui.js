@@ -655,15 +655,23 @@ async function cancelTransfer(transferId) {
 
     $('refreshTransfers')
       .addEventListener('click', loadTransfers);
+    
+
     $('transferRows').addEventListener('click', event => {
-      const button = event.target.closest('.tr-cancel');
+      const returnButton = event.target.closest('.tr-return');
 
-      if (!button) return;
+      if (returnButton) {
+        recordTransferReturn(returnButton.dataset.transferId);
+        return;
+      }
 
-      cancelTransfer(button.dataset.transferId);
+      const cancelButton = event.target.closest('.tr-cancel');
+
+      if (cancelButton) {
+        cancelTransfer(cancelButton.dataset.transferId);
+      }
     });
-    addProductRow();
-
+      
     // Refresh dropdown whenever cloud products finish loading.
     document.addEventListener(
       'pos:products-loaded',
