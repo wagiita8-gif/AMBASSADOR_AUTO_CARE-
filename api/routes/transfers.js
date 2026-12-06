@@ -80,7 +80,7 @@ async function initializeTransferTables(pool) {
       ADD COLUMN IF NOT EXISTS canceled_by UUID,
       ADD COLUMN IF NOT EXISTS cancellation_reason TEXT
   `);
-}
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS stock_transfer_returns (
       id UUID PRIMARY KEY,
@@ -111,6 +111,7 @@ async function initializeTransferTables(pool) {
     CREATE INDEX IF NOT EXISTS idx_transfer_return_items_transfer
       ON stock_transfer_return_items(transfer_id, product_id);
   `);
+}
 // --------------------------------------------------
 // GET TRANSFER REGISTER
 // --------------------------------------------------
