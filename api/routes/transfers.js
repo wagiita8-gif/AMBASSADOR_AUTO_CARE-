@@ -81,7 +81,36 @@ async function initializeTransferTables(pool) {
       ADD COLUMN IF NOT EXISTS cancellation_reason TEXT
   `);
 }
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS stock_transfer_returns (
+      id UUID PRIMARY KEY,
+      transfer_id UUID NOT NULL REFERENCES stock_transfers(id),
+      shop_id UUID NOT NULL REFERENCES shops(id),
+      return_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      returned_by VARCHAR(150) NOT NULL,
+      created_by UUID NOT NULL,
+      reason TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
 
+    CREATE TABLE IF NOT EXISTS stock_transfer_return_items (
+      id UUID PRIMARY KEY,
+      return_id UUID NOT NULL
+        REFERENCES stock_transfer_returns(id),
+      transfer_id UUID NOT NULL
+        REFERENCES stock_transfers(id),
+      shop_id UUID NOT NULL REFERENCES shops(id),
+      product_id UUID NOT NULL REFERENCES products(id),
+      product_name VARCHAR(200) NOT NULL,
+      quantity INTEGER NOT NULL CHECK (quantity > 0)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_transfer_returns_transfer
+      ON stock_transfer_returns(transfer_id);
+
+    CREATE INDEX IF NOT EXISTS idx_transfer_return_items_transfer
+      ON stock_transfer_return_items(transfer_id, product_id);
+  `);
 // --------------------------------------------------
 // GET TRANSFER REGISTER
 // --------------------------------------------------
