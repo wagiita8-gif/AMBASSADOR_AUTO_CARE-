@@ -473,15 +473,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
             status: row.business_status, role: row.access_role,
             billingStatus: row.billing_status, billingExempt: row.billing_exempt,
             trialStartedAt: row.trial_started_at, trialEndsAt: row.trial_ends_at,
-            monthlyPriceKes: row.monthly_price_kes,
-            branchPricing: calculateBranchSubscription({
-              activeBranchCount: Number(row.active_branch_count || 0),
-              billingExempt: Boolean(row.billing_exempt),
-              monthlyPriceKes: Number(row.monthly_price_kes || 50),
-              discountAfterCount: Number(row.branch_discount_after_count || 3),
-              discountKes: Number(row.additional_branch_discount_kes || 0)
-            }),
-            logoUrl: row.logo_url,
+            monthlyPriceKes: row.monthly_price_kes, logoUrl: row.logo_url,
             brandSettings: row.brand_settings || {}, featureSettings: row.feature_settings || {},
             contactDetails: row.contact_details || {}, locationDetails: row.location_details || {},
             shops: []
