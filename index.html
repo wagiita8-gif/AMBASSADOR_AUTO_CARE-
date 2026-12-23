@@ -315,6 +315,7 @@
     <label class="wide">Receipt footer<input id="businessProfileReceipt" maxlength="240" placeholder="Thank you for shopping with us"></label>
   </div>
   <div class="formactions"><button class="btn primary" id="saveBusinessProfile">Save business profile</button></div>
+  <p class="notice" id="businessBillingInfo" aria-live="polite"></p>
   <p class="notice" id="businessProfileMessage" aria-live="polite"></p>
 </div>
 <div class="card"><h2 style="font-size:14px;margin-top:0">Shop profile</h2><div class="formgrid" id="settingsFields"></div><div class="formactions"><button class="btn primary" id="saveSettings">Save settings</button></div></div><div class="card" style="margin-top:13px"><h2 style="font-size:14px;margin-top:0">Local data & backup</h2><p class="notice">Records are stored in this browser/device only. This prototype does not synchronize with the Angular backend or other phones. Export backups regularly.</p><div class="toolbar" style="margin-top:12px"><button class="btn secondary" id="exportBackup">Download JSON backup</button><label class="btn secondary" for="importBackup">Import JSON backup</label><input id="importBackup" type="file" accept="application/json" hidden><button class="btn secondary" id="restoreSample">Restore sample data</button><button class="btn danger" id="clearAll">Delete all local data</button></div><p class="notice">No real M-Pesa, card, bank, tax authority, cloud sync or user authentication connection is active.</p></div></section>
