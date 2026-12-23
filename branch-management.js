@@ -17,7 +17,7 @@
   async function request(path, options = {}) {
     const auth = window.POS_AUTH;
     if (!auth?.authenticated || !auth.token) throw new Error('Please sign in again.');
-    const response = await fetch('/api/auth' + path, {
+    const response = await fetch((auth.apiBase || '') + '/api/auth' + path, {
       ...options,
       headers: {
         Authorization: 'Bearer ' + auth.token,
