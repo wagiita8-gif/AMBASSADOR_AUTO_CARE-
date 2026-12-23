@@ -1,7 +1,9 @@
 
 'use strict';
 
-const KEY = 'ambassadors_auto_care_pos_v2';
+const LEGACY_KEY = 'ambassadors_auto_care_pos_v2';
+let KEY = LEGACY_KEY;
+const LEGACY_SHOP_ID = 'fe94ff4e-e3a8-4fb4-88a1-3a1fc0eef824';
 const API_BASE = 'https://ambassador-auto-care.onrender.com';
 
 const seed = {
@@ -35,12 +37,20 @@ function clone(x) {
 }
 
 function load() {
+  const base = KEY === LEGACY_KEY ? seed : {
+    ...seed,
+    products: [], suppliers: [], customers: [], sales: [], expenses: [],
+    purchases: [], supplierPayments: [], creditPayments: [],
+    cash: {open:false,opening:0,openedAt:null,movements:[]},
+    settings: {shopName:'Auto Care Shop',phone:'',address:'',receiptFooter:'Thank you for shopping with us.'}
+  };
+
   try {
     const x = JSON.parse(localStorage.getItem(KEY));
 
     if (x && Array.isArray(x.products) && Array.isArray(x.sales)) {
       return {
-        ...clone(seed),
+        ...clone(base),
         ...x,
         customers: x.customers || [],
         purchases: x.purchases || [],
@@ -53,7 +63,7 @@ function load() {
     }
   } catch (e) {}
 
-  return clone(seed);
+  return clone(base);
 }
 
 
@@ -308,6 +318,26 @@ async function syncPendingSales() {
 
 
 let db = load();
+
+function activateShopDatabase() {
+  const shopId = window.POS_AUTH?.shopId;
+  if (!shopId) return;
+  const nextKey = shopId === LEGACY_SHOP_ID ? LEGACY_KEY : LEGACY_KEY + '_shop_' + shopId;
+  if (nextKey === KEY) return;
+  KEY = nextKey;
+  db = load();
+  cart = [];
+  activeSaleRequestId = null;
+  selectedSaleCustomerId = '';
+  selectedSaleCustomer = null;
+  if ($('discount')) $('discount').value = '0';
+  if ($('amountPaid')) $('amountPaid').value = '';
+  if ($('saleCustomer')) $('saleCustomer').value = '';
+  loadSettings();
+  renderSaleCustomerOptions();
+  render();
+}
+
 let cart = [];
 let activeSaleRequestId = null;
 
@@ -975,6 +1005,7 @@ document.addEventListener('pos:logout', () => {
 });
 
 document.addEventListener('pos:authenticated', async () => {
+  activateShopDatabase();
   activateAccountCart();
     const role = String(getAuth()?.role || '').toLowerCase();
   const canManageStaff = ['owner', 'manager'].includes(role);
@@ -3896,13 +3927,36 @@ function render() {
     x => x.status !== 'voided'
   ).length;
 
+  const salesFilter = window.POS_SALES_HISTORY_FILTER || 'all';
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const yesterdayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const weekStart = new Date(todayStart);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const filteredSales = db.sales.filter(sale => {
+    const saleDate = new Date(sale.date);
+    if (Number.isNaN(saleDate.getTime())) return false;
+    if (salesFilter === 'today') return saleDate >= todayStart && saleDate < tomorrowStart;
+    if (salesFilter === 'yesterday') return saleDate >= yesterdayStart && saleDate < todayStart;
+    if (salesFilter === 'week') return saleDate >= weekStart && saleDate < tomorrowStart;
+    if (salesFilter === 'month') return saleDate >= monthStart && saleDate < tomorrowStart;
+    return true;
+  });
+  document.querySelectorAll('[data-sales-filter]').forEach(button => {
+    const active = button.dataset.salesFilter === salesFilter;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+
   const canEditSales = ["owner", "manager"].includes(
   String(getAuth()?.role || "").toLowerCase()
 );
 
-$('salesRows').innerHTML = db.sales
+$('salesRows').innerHTML = filteredSales
   .slice()
-  .reverse()
+  .sort((a, b) => new Date(b.date) - new Date(a.date))
   .map(s => `
     <tr>
         <td>
@@ -4581,6 +4635,15 @@ if (connectionIndicator) {
 
 window.addEventListener('online',updateConnectionStatus);
 window.addEventListener('offline',updateConnectionStatus);
+
+// Sales history date-range controls.
+window.POS_SALES_HISTORY_FILTER = window.POS_SALES_HISTORY_FILTER || 'all';
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-sales-filter]');
+  if (!button) return;
+  window.POS_SALES_HISTORY_FILTER = button.dataset.salesFilter;
+  render();
+});
 
 // --------------------------------------------------
 // INITIALIZE
