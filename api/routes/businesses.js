@@ -290,7 +290,14 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
     try {
       if (!await requireBusinessManager(req, res)) return;
       client = await pool.connect(); await client.query("BEGIN"); transactionStarted = true;
-      await client.query("SELECT id FROM businesses WHERE id = $1 FOR UPDATE", [req.params.businessId]);
+      const activeBusiness = await client.query(
+        "SELECT id FROM businesses WHERE id = $1 AND status = 'active' FOR UPDATE",
+        [req.params.businessId]
+      );
+      if (!activeBusiness.rows.length) {
+        await client.query("ROLLBACK"); transactionStarted = false;
+        return res.status(409).json({ error: "The business is not active." });
+      }
       const challengeResult = await client.query(
         `SELECT id FROM branch_removal_challenges
          WHERE business_id = $1 AND shop_id = $2 AND code_hash = $3
@@ -337,8 +344,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
            b.status AS business_status,
            COALESCE(bu.role, su.role) AS access_role,
            s.id AS shop_id,
-           s.name AS shop_name,
-           s.business_id
+           s.name AS shop_name
          FROM shops s
          LEFT JOIN businesses b ON b.id = s.business_id
          LEFT JOIN business_users bu
