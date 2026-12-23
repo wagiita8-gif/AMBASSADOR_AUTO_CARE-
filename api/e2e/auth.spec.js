@@ -33,7 +33,7 @@ test("verification links are submitted and the query token is removed", async ({
     submitted = route.request().postDataJSON();
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ message: "Email verified. You can now sign in." }) });
   });
-  await openAuth(page, "?verifyToken=" + "a".repeat(64));
+  await openAuth(page, "#verifyToken=" + "a".repeat(64));
   await expect.poll(() => submitted?.token).toBe("a".repeat(64));
   await expect(page.locator("#authMessage")).toContainText("Email verified");
   await expect(page).toHaveURL("https://pos.test/");
@@ -45,7 +45,7 @@ test("password reset links display the reset form and submit the new password", 
     submitted = route.request().postDataJSON();
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ message: "Password updated. Sign in with your new password." }) });
   });
-  await openAuth(page, "?resetToken=" + "b".repeat(64));
+  await openAuth(page, "#resetToken=" + "b".repeat(64));
   await expect(page.locator("#authResetForm")).toBeVisible();
   await page.locator("#authResetPassword").fill("New-Long-Password-456!");
   await page.locator("#authResetConfirm").fill("New-Long-Password-456!");
