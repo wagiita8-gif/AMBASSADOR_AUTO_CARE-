@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS staff_branch_assignment_history (
   from_shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE RESTRICT,
   to_shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE RESTRICT,
   moved_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  keep_source_access BOOLEAN NOT NULL DEFAULT FALSE,
   previous_approval_status TEXT NOT NULL
     CHECK (previous_approval_status IN ('pending', 'approved', 'rejected')),
   moved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
