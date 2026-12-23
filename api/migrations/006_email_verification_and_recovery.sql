@@ -15,4 +15,5 @@ CREATE TABLE IF NOT EXISTS auth_email_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_auth_email_tokens_user_purpose ON auth_email_tokens(user_id,purpose,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_auth_email_tokens_expiry ON auth_email_tokens(expires_at) WHERE used_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_email_tokens_one_active_purpose ON auth_email_tokens(user_id,purpose) WHERE used_at IS NULL;
 COMMIT;
