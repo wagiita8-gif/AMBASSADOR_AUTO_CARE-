@@ -156,8 +156,17 @@ function requireShopRole(allowedRoles = []) {
       const { shopId } = req.params;
 
       const result = await pool.query(
-        `SELECT COALESCE(bu.role, su.role) AS role
+        `SELECT COALESCE(bu.role, su.role) AS role,
+                CASE
+                  WHEN s.business_id IS NULL THEN TRUE
+                  WHEN b.billing_exempt = TRUE THEN TRUE
+                  WHEN ($3::boolean = FALSE AND b.billing_enforcement_enabled = FALSE) THEN TRUE
+                  WHEN b.billing_status = 'trial' AND b.trial_ends_at > NOW() THEN TRUE
+                  WHEN b.billing_status = 'active' AND b.paid_through_at > NOW() THEN TRUE
+                  ELSE FALSE
+                END AS billing_allowed
          FROM shops s
+         LEFT JOIN businesses b ON b.id = s.business_id
          LEFT JOIN business_users bu
            ON bu.business_id = s.business_id
           AND bu.user_id = $1
@@ -172,13 +181,17 @@ function requireShopRole(allowedRoles = []) {
            AND s.archived_at IS NULL
            AND (bu.id IS NOT NULL OR su.id IS NOT NULL)
            AND (COALESCE(bu.role, su.role) <> 'staff' OR sa.status IS NULL OR sa.status = 'approved')`,
-        [req.user.userId, shopId]
+        [req.user.userId, shopId, process.env.BILLING_ENFORCEMENT_ENABLED === "true"]
       );
 
       if (result.rows.length === 0) {
         return res.status(403).json({
           error: "You do not belong to this shop"
         });
+      }
+
+      if (!result.rows[0].billing_allowed) {
+        return res.status(402).json({ error: "This business's trial or paid subscription has ended. An owner must renew the subscription to continue." });
       }
 
       const userRole = result.rows[0].role;
@@ -1578,6 +1591,9 @@ app.use(
   "/api/auth",
   createBusinessRouter({ pool, authenticateToken, createToken, registerIpLimit, registerAccountLimit, authActionIpLimit, authActionAccountLimit })
 );
+
+const createBillingRouter = require("./routes/billing");
+app.use("/api", createBillingRouter({ pool, authenticateToken }));
 
 // --------------------------------------------------
 // CUSTOMER AND SUPPLIER ROUTES
