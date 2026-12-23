@@ -114,8 +114,9 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
 
   async function getBusinessRole(businessId, userId) {
     const result = await pool.query(
-      `SELECT role FROM business_users
-       WHERE business_id = $1 AND user_id = $2 AND status = 'active' LIMIT 1`,
+      `SELECT bu.role FROM business_users bu
+       INNER JOIN businesses b ON b.id = bu.business_id AND b.status = 'active'
+       WHERE bu.business_id = $1 AND bu.user_id = $2 AND bu.status = 'active' LIMIT 1`,
       [businessId, userId]
     );
     return result.rows[0]?.role || null;
