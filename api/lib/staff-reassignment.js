@@ -13,6 +13,10 @@ function normalizeStaffReassignments(value) {
     }
 
     const { userId, fromShopId, toShopId } = item;
+    const keepSourceAccess = item.keepSourceAccess === undefined ? false : item.keepSourceAccess;
+    if (typeof keepSourceAccess !== "boolean") {
+      throw new TypeError("keepSourceAccess must be true or false.");
+    }
     if (![userId, fromShopId, toShopId].every(
       value => typeof value === "string" && UUID_PATTERN.test(value)
     )) {
@@ -22,7 +26,7 @@ function normalizeStaffReassignments(value) {
       throw new TypeError("A staff member must move to a different branch.");
     }
 
-    return { userId, fromShopId, toShopId };
+    return { userId, fromShopId, toShopId, keepSourceAccess };
   });
 
   const unique = (key, message) => {
