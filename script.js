@@ -203,7 +203,9 @@ let saleQueueSyncRunning = false;
 async function sendQueuedSale(record) {
   const auth = getAuth();
 
-  if (!auth || auth.shopId !== record.shopId || !navigator.onLine) {
+  if (!auth || auth.shopId !== record.shopId ||
+      (record.businessId && auth.businessId !== record.businessId) ||
+      !navigator.onLine) {
     return false;
   }
 
@@ -299,7 +301,8 @@ async function syncPendingSales() {
 
       const currentAuth = getAuth();
 
-      if (!currentAuth || currentAuth.shopId !== record.shopId) {
+      if (!currentAuth || currentAuth.shopId !== record.shopId ||
+          (record.businessId && currentAuth.businessId !== record.businessId)) {
         break;
       }
 
@@ -2876,6 +2879,7 @@ items: cart.map(item => ({
   const record = {
     requestId,
     shopId: auth.shopId,
+    businessId: auth.businessId || null,
     type: 'sale',
     payload,
     status: 'pending',
@@ -4630,6 +4634,31 @@ if (exportCsvButton) exportCsvButton.onclick = () => {
   );
 
   toast('Sales CSV exported.');
+};
+
+
+const exportDataButton = $('exportSelectedCsv');
+if (exportDataButton) exportDataButton.onclick = () => {
+  const kind = $('exportDataType')?.value || 'products';
+  const datasets = {
+    products: { filename:'products', columns:['ID','Name','SKU','Barcode','Category','Cost','Price','Stock','Reorder level'], rows:db.products.map(x=>[x.id,x.name,x.sku,x.barcode,x.category,x.cost,x.price,x.stock,x.reorder]) },
+    sales: { filename:'sales', columns:['Receipt','Date','Customer','Payment','Status','Subtotal','Discount','Total','Paid','Balance','Items'], rows:db.sales.map(x=>[x.receipt,x.date,x.customerName,x.payment,x.status,x.subtotal,x.discount,x.total,x.paid,x.balance,(x.items||[]).map(i=>i.name+' x'+i.qty).join('; ')]) },
+    customers: { filename:'customers', columns:['ID','Name','Phone','Email','Balance'], rows:db.customers.map(x=>[x.id,x.name,x.phone,x.email,x.balance]) },
+    suppliers: { filename:'suppliers', columns:['ID','Name','Phone','Email'], rows:db.suppliers.map(x=>[x.id,x.name,x.phone,x.email]) },
+    purchases: { filename:'purchases', columns:['ID','Date','Supplier','Total','Status'], rows:db.purchases.map(x=>[x.id,x.date,x.supplierName||x.supplier||'',x.total,x.status]) },
+    expenses: { filename:'expenses', columns:['ID','Date','Type','Category','Description','Amount','Method','Status'], rows:db.expenses.map(x=>[x.id,x.date,x.type,x.category,x.description,x.amount,x.method,x.status]) },
+    customerPayments: { filename:'customer-payments', columns:['ID','Date','Customer ID','Amount','Method','Reference','Notes'], rows:db.creditPayments.map(x=>[x.id,x.date,x.customerId,x.amount,x.method,x.reference,x.notes]) },
+    supplierPayments: { filename:'supplier-payments', columns:['ID','Date','Supplier','Amount','Method','Reference','Notes'], rows:db.supplierPayments.map(x=>[x.id,x.date,x.supplierName,x.amount,x.method,x.reference,x.notes]) }
+  };
+  const dataset = datasets[kind];
+  if (!dataset) return toast('Choose a valid export type.');
+  const csv = [dataset.columns, ...dataset.rows].map(row =>
+    row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')
+  ).join('\n');
+  const branch = String(getAuth()?.branchName || getAuth()?.shopName || 'branch')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  download('pos-' + branch + '-' + dataset.filename + '.csv', '\ufeff' + csv, 'text/csv;charset=utf-8');
+  toast(dataset.filename + ' CSV exported.');
 };
 
 $('exportBackup').onclick = () =>
