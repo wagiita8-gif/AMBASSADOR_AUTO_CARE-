@@ -22,7 +22,7 @@ Security and consistency requirements:
 - A successful move removes the old branch membership and grants access to the destination branch.
 - Access to the old branch must be revoked immediately after commit. A staff member must not retain access there unless separately assigned there.
 - Reassignment must not promote staff to manager/owner, bypass pending owner approval, alter another business, or change historical sales and audit records.
-- The owner must be able to assign one staff member to multiple branches intentionally; a move operation itself only replaces the specified source assignment.
+- If a staff member already has other branch assignments, moving one assignment changes only the specified source branch; other explicit assignments remain unchanged.
 - The UI must clearly show source and destination branch names and require confirmation before submitting a swap/move.
 
 Implementation note: existing `shop_users` branch memberships and `staff_account_approvals` are the current access-control records. Implement against their actual constraints and preserve the owner-approval rule. If the current schema cannot safely retain an approval/reassignment history, add an additive migration and document its rollback before using it.
