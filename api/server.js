@@ -6,8 +6,11 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { normalizeStaffReassignments } = require("./lib/staff-reassignment");
 const { reassignStaff, StaffReassignmentError } = require("./lib/staff-reassignment-service");
+const { createDbRateLimiter } = require("./lib/db-rate-limiter");
 
 const app = express();
+// Render terminates TLS at one trusted proxy hop; use its forwarded client IP.
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 3000;
 
 // --------------------------------------------------
@@ -34,6 +37,33 @@ const pool = new Pool({
 });
 
 app.locals.pool = pool;
+
+const rateLimitSecret = process.env.RATE_LIMIT_SECRET || process.env.JWT_SECRET || "";
+const loginIpLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-login-ip",
+  maxRequests: 40, windowMs: 15 * 60 * 1000,
+  key: req => req.ip || req.socket?.remoteAddress || "unknown"
+});
+const loginAccountLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-login-account-ip",
+  maxRequests: 8, windowMs: 15 * 60 * 1000,
+  key: req => `${req.ip || req.socket?.remoteAddress || "unknown"}:${typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "missing"}`
+});
+const registerIpLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-register-ip",
+  maxRequests: 5, windowMs: 60 * 60 * 1000,
+  key: req => req.ip || req.socket?.remoteAddress || "unknown"
+});
+const registerAccountLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-register-account-ip",
+  maxRequests: 3, windowMs: 60 * 60 * 1000,
+  key: req => `${req.ip || req.socket?.remoteAddress || "unknown"}:${typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "missing"}`
+});
+const ownerSetupLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-owner-setup-ip",
+  maxRequests: 5, windowMs: 60 * 60 * 1000,
+  key: req => req.ip || req.socket?.remoteAddress || "unknown"
+});
 
 // --------------------------------------------------
 // HELPER FUNCTIONS
@@ -197,7 +227,7 @@ app.get("/api/health", async (req, res) => {
 // ONE-TIME SHOP OWNER SETUP
 // --------------------------------------------------
 
-app.post("/api/auth/setup-owner", async (req, res) => {
+app.post("/api/auth/setup-owner", ownerSetupLimit, async (req, res) => {
   let client;
   let transactionStarted = false;
 
@@ -338,7 +368,7 @@ app.post("/api/auth/setup-owner", async (req, res) => {
 // USER LOGIN
 // --------------------------------------------------
 
-app.post("/api/auth/login", async (req, res) => {
+app.post("/api/auth/login", loginIpLimit, loginAccountLimit, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -1522,7 +1552,7 @@ const createBusinessRouter = require("./routes/businesses");
 
 app.use(
   "/api/auth",
-  createBusinessRouter({ pool, authenticateToken, createToken })
+  createBusinessRouter({ pool, authenticateToken, createToken, registerIpLimit, registerAccountLimit })
 );
 
 // --------------------------------------------------
