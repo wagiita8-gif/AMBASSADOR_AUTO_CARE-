@@ -66,3 +66,8 @@ The public endpoint `POST /api/auth/register` is implemented in the development 
 ## Phase 3 registration
 
 The public endpoint `POST /api/auth/register` creates a business, its first branch, a user account, and owner memberships in both `business_users` and the legacy `shop_users` table in one transaction. It requires `businesses`, `business_users`, and `shops.business_id` from migration `001_business_accounts.sql`. The sign-up form must remain unavailable in production until the migration is applied and verified on staging. Before public launch, add edge/shared-store rate limiting, abuse monitoring, and an email-verification/account-recovery flow.
+
+
+## Phase 4 — branch invitations and archival
+
+Apply `002_branch_management.sql` only after `001_business_accounts.sql` has been reviewed and successfully tested on a restored staging database. Invitation codes have no expiry and are single-use. Their separate cancellation codes can cancel only unused invitations. Branch-removal confirmation codes are one-time and expire after 15 minutes. Branch removal sets `shops.archived_at`; it does not delete the shop or any transaction history. A business cannot archive its last active branch.
