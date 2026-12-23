@@ -657,16 +657,22 @@ app.post(
       const validated = [];
       for (const assignment of assignments) {
         const source = await client.query(
-          `SELECT su.role, sa.status AS approval_status, sa.business_id
+          `SELECT su.role, sa.status AS approval_status, sa.business_id,
+                  bu.role AS business_role
            FROM shop_users su
            JOIN staff_account_approvals sa
              ON sa.shop_id = su.shop_id AND sa.user_id = su.user_id
+           LEFT JOIN business_users bu
+             ON bu.business_id = sa.business_id
+            AND bu.user_id = su.user_id
+            AND bu.status = 'active'
            WHERE su.shop_id = $1 AND su.user_id = $2
            FOR UPDATE OF su, sa`,
           [assignment.fromShopId, assignment.userId]
         );
 
         if (!source.rows.length || source.rows[0].role !== "staff" ||
+            source.rows[0].business_role !== null ||
             source.rows[0].business_id !== businessId) {
           await client.query("ROLLBACK");
           transactionStarted = false;
