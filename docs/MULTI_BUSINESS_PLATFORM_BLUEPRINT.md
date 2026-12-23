@@ -243,7 +243,7 @@ This file records the product and technical direction agreed in conversation. It
 
 - Business owners and managers can edit the business display name, HTTPS logo URL, contact phone/email, business location, primary brand colour and receipt footer.
 - The business ID and slug remain stable when the display name changes. Branch names remain branch-level and are not renamed by editing the business profile.
-- Receipt headers use the business name and contact/location details, with the active branch name shown separately. Receipt footer uses the business-level custom footer when set.
+- Receipt headers use the business name and contact/location details, with the active branch name shown separately. The business logo and custom footer are included on printed receipts.
 - Business branding is applied to the POS shell and logo mark after login and branch switching.
 - Optional modules can be enabled/disabled at business level: suppliers, purchases, stock transfers, customers/credit, expenses, cash register and reports.
 - Dashboard, products, sales and inventory remain core POS modules and cannot be disabled from these controls.
