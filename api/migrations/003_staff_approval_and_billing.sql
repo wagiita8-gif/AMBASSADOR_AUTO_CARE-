@@ -3,21 +3,28 @@
 
 BEGIN;
 
-ALTER TABLE shop_users
-  ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+CREATE TABLE IF NOT EXISTS staff_account_approvals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE RESTRICT,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  business_id UUID REFERENCES businesses(id) ON DELETE RESTRICT,
+  requested_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'rejected')),
+  reviewed_by UUID REFERENCES users(id) ON DELETE RESTRICT,
+  reviewed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (shop_id, user_id),
+  CHECK (
+    (status = 'pending' AND reviewed_by IS NULL AND reviewed_at IS NULL) OR
+    (status IN ('approved', 'rejected') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)
+  )
+);
 
-DO $check$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conname = 'shop_users_status_check'
-      AND conrelid = 'shop_users'::regclass
-  ) THEN
-    ALTER TABLE shop_users
-      ADD CONSTRAINT shop_users_status_check
-      CHECK (status IN ('pending', 'active', 'rejected', 'suspended'));
-  END IF;
-END $check$;
+CREATE INDEX IF NOT EXISTS idx_staff_account_approvals_pending
+  ON staff_account_approvals (shop_id, created_at)
+  WHERE status = 'pending';
 
 ALTER TABLE businesses
   ADD COLUMN IF NOT EXISTS trial_started_at TIMESTAMPTZ,
@@ -25,6 +32,10 @@ ALTER TABLE businesses
   ADD COLUMN IF NOT EXISTS billing_status TEXT NOT NULL DEFAULT 'trial',
   ADD COLUMN IF NOT EXISTS billing_exempt BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS monthly_price_kes INTEGER;
+
+ALTER TABLE businesses
+  ALTER COLUMN trial_started_at SET DEFAULT NOW(),
+  ALTER COLUMN trial_ends_at SET DEFAULT (NOW() + INTERVAL '14 days');
 
 DO $billing_check$
 BEGIN
@@ -54,8 +65,8 @@ SET trial_started_at = COALESCE(trial_started_at, NOW()),
     trial_ends_at = COALESCE(trial_ends_at, NOW() + INTERVAL '14 days')
 WHERE billing_exempt = FALSE;
 
--- The original Ambassadors business is identified by its immutable existing shop UUID,
--- never by its display name. Every current/future branch linked to this business is free.
+-- Identify the original Ambassadors business by its immutable shop UUID,
+-- never by its display name. All branches under this business remain exempt.
 UPDATE businesses b
 SET billing_exempt = TRUE,
     billing_status = 'free',
@@ -65,9 +76,5 @@ SET billing_exempt = TRUE,
 FROM shops s
 WHERE s.id = 'fe94ff4e-e3a8-4fb4-88a1-3a1fc0eef824'
   AND s.business_id = b.id;
-
-CREATE INDEX IF NOT EXISTS idx_shop_users_pending_approval
-  ON shop_users (shop_id, created_at)
-  WHERE status = 'pending';
 
 COMMIT;
