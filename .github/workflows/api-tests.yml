@@ -41,6 +41,8 @@ jobs:
           node-version: 22
       - name: Install API dependencies
         run: npm install
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
       - name: Check backend and frontend JavaScript syntax
         run: |
           node --check server.js
@@ -51,6 +53,8 @@ jobs:
           node --check ../sw.js
       - name: Run API unit tests
         run: npm test
+      - name: Run browser authentication smoke tests
+        run: npm run test:e2e
       - name: Validate authentication rate-limit migration
         run: |
           node -e 'const fs=require("fs"); const {Pool}=require("pg"); (async()=>{const pool=new Pool({connectionString:process.env.DATABASE_URL}); try {await pool.query(fs.readFileSync("migrations/005_auth_rate_limits.sql","utf8")); await pool.query("DROP TABLE IF EXISTS api_rate_limits CASCADE");} finally {await pool.end();}})().catch(error=>{console.error(error);process.exit(1)})'
