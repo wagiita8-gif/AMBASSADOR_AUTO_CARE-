@@ -191,6 +191,14 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
         [shopId]
       );
       const shop = shopResult.rows[0];
+      const businessState = await client.query(
+        "SELECT status FROM businesses WHERE id = $1 FOR UPDATE",
+        [invite.business_id]
+      );
+      if (!businessState.rows.length || businessState.rows[0].status !== "active") {
+        await client.query("ROLLBACK"); transactionStarted = false;
+        return res.status(409).json({ error: "The destination business is not active." });
+      }
       if (!shop || shop.archived_at || shop.business_id) {
         await client.query("ROLLBACK"); transactionStarted = false;
         return res.status(409).json({ error: "This branch is unavailable or already belongs to a business." });
@@ -281,6 +289,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
     try {
       if (!await requireBusinessManager(req, res)) return;
       client = await pool.connect(); await client.query("BEGIN"); transactionStarted = true;
+      await client.query("SELECT id FROM businesses WHERE id = $1 FOR UPDATE", [req.params.businessId]);
       const challengeResult = await client.query(
         \`SELECT id FROM branch_removal_challenges
          WHERE business_id = $1 AND shop_id = $2 AND code_hash = $3
