@@ -161,10 +161,10 @@ Rollback must be documented for every migration. Never drop or rewrite historica
 
 - Phase 0: repository/schema audit, backup verification, migration design.
 - Phase 1: business tables, safe Ambassadors backfill, business membership and tenant-aware session API.
-- Phase 2: multi-branch listing/switcher and role enforcement.
-- Phase 3: invitation creation, single-use redemption, cancellation and branch archival.
-- Phase 4: self-service business registration and first-branch creation.
-- Phase 5: feature settings and shop branding.
+- Phase 2: multi-branch listing/switcher, role enforcement and branch-specific POS data context.
+- Phase 3: self-service business registration and first-branch creation.
+- Phase 4: invitation creation, single-use redemption, cancellation and branch archival.
+- Phase 5: feature settings and business/branch branding.
 - Phase 6: offline multi-branch isolation/idempotent sync hardening.
 - Phase 7: end-to-end regression tests and controlled rollout.
 
