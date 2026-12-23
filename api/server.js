@@ -544,10 +544,16 @@ app.post(
       await client.query("COMMIT");
       transactionStarted = false;
 
+      const accountStatus = role === "staff"
+        ? (req.shopRole === "owner" ? "approved" : "pending")
+        : "active";
       return res.status(201).json({
-        message: "Staff account created successfully",
+        message: accountStatus === "pending"
+          ? "Staff account created and is waiting for business owner approval."
+          : "Staff account created successfully.",
         user: user.rows[0],
-        role
+        role,
+        status: accountStatus
       });
 
     } catch (error) {
