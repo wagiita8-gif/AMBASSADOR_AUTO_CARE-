@@ -1,0 +1,79 @@
+# Phase 9 — owner-controlled staff reassignment and staging execution
+
+## Scope
+
+Phase 9 adds an owner-only way to move staff between branches, then validates the complete multi-business platform in an isolated staging environment.
+
+No production deployment, production migration, merge, or live customer-data testing is authorised by this phase plan.
+
+## Owner-controlled staff reassignment
+
+The business owner must be able to:
+- Move an existing staff account from one active branch to another branch in the same business.
+- Swap staff assignments between two branches (two moves committed atomically).
+- Move a staff member to a different branch without changing their login identity or password.
+- See each staff member's current branch assignment(s).
+
+Security and consistency requirements:
+- Only the business owner can perform a reassignment. Managers may create staff accounts but cannot move, swap, or reassign staff.
+- The API must verify that every source and destination branch belongs to the same business and is active.
+- The API must verify that each moved account is a staff account assigned to the stated source branch.
+- A swap must run in one database transaction: either every assignment changes or none do.
+- A successful move removes the old branch membership and grants access to the destination branch.
+- Access to the old branch must be revoked immediately after commit. A staff member must not retain access there unless separately assigned there.
+- Reassignment must not promote staff to manager/owner, bypass pending owner approval, alter another business, or change historical sales and audit records.
+- The owner must be able to assign one staff member to multiple branches intentionally; a move operation itself only replaces the specified source assignment.
+- The UI must clearly show source and destination branch names and require confirmation before submitting a swap/move.
+
+Implementation note: existing `shop_users` branch memberships and `staff_account_approvals` are the current access-control records. Implement against their actual constraints and preserve the owner-approval rule. If the current schema cannot safely retain an approval/reassignment history, add an additive migration and document its rollback before using it.
+
+## Required reassignment tests
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| STAFF-MOVE-01 | Owner moves staff from A1 to A2 | Membership changes; login remains the same. |
+| STAFF-MOVE-02 | Moved staff calls A1 API after move | 403; old access revoked. |
+| STAFF-MOVE-03 | Moved staff calls A2 API | Allowed only if approved for A2. |
+| STAFF-MOVE-04 | Owner swaps two staff between A1 and A2 | Both moves commit together. |
+| STAFF-MOVE-05 | One side of a swap is invalid | Entire transaction rolls back; neither assignment changes. |
+| STAFF-MOVE-06 | Manager attempts a move or swap | 403; no membership changes. |
+| STAFF-MOVE-07 | Owner targets a branch in another business | 403/404; no cross-business assignment. |
+| STAFF-MOVE-08 | Owner targets an archived branch | Rejected. |
+| STAFF-MOVE-09 | Owner tries to move a manager/owner account as staff | Rejected. |
+| STAFF-MOVE-10 | Pending staff is reassigned | Remains blocked until owner approval; reassignment cannot silently approve it. |
+| STAFF-MOVE-11 | Staff has another explicit branch assignment | Moving one assignment does not remove the other. |
+| STAFF-MOVE-12 | Staff signs in with an old cached branch selection after move | Session verification no longer returns the removed branch. |
+
+## Staging environment preflight
+
+1. Provision a separate staging database and separate staging API/frontend service.
+2. Verify staging credentials and service URLs are not production credentials or URLs.
+3. Use synthetic test data, or a verified backup with personal/customer data masked.
+4. Take a staging snapshot and record restore instructions.
+5. Apply migrations 001, 002 and 003 in order; apply any later migration only after reviewing it.
+6. Run migration verification from Phase 8 and record table/index/constraint checks.
+7. Seed the two-business/four-branch role matrix described in the Phase 8 checklist.
+8. Record the exact commit SHA deployed to staging.
+
+## Execution order
+
+1. Implement and review owner-only staff move/swap API and UI.
+2. Add automated tests for role enforcement, same-business checks, atomic swaps, approval state and old-branch revocation.
+3. Confirm API unit-test workflow is green.
+4. Run migrations on staging only and verify row counts and constraints.
+5. Run all Phase 8 security and data-isolation scenarios.
+6. Run all Phase 6 offline, retry/idempotency and export scenarios.
+7. Run existing Ambassadors regression scenarios: login, product/stock, sales, purchases, expenses, customers, suppliers, reports and receipts.
+8. Capture request/response and database evidence; fix and rerun every failure.
+9. Rehearse staging restore/rollback.
+
+## Release gate
+
+Phase 9 is complete only when:
+- Staff move/swap tests pass, including immediate loss of old-branch access.
+- All Phase 8 security tests pass.
+- Offline and existing Ambassadors regression tests pass.
+- Migration restore and rollback are demonstrated.
+- Staging evidence is reviewed.
+
+Passing staging does not automatically authorise a merge, production migration, or production deployment. Each production action requires separate explicit approval.
