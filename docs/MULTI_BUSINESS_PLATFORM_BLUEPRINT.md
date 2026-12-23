@@ -213,8 +213,8 @@ This file records the product and technical direction agreed in conversation. It
 - New business registrations receive a 14-day trial window from database defaults.
 - The existing Ambassadors business is exempt by its permanent business UUID derived from the original Ambassadors shop, not by its display name. Every Ambassadors branch linked to that business inherits the exemption.
 - Businesses with identical display names remain distinct because business IDs, memberships, branches, subscriptions and records are keyed by unique business UUIDs. Names and slugs are labels, never tenant identity.
-- Monthly price is deliberately not hard-coded yet: KSh 50 versus KSh 70 remains undecided. The migration has an optional price field but does not collect payments or enforce post-trial lockout. Those require a confirmed price and payment method.
-- Migration `003_staff_approval_and_trials.sql` depends on migrations 001 and 002. It has not been run against any database.
+- Monthly price is deliberately not hard-coded yet: KSh 50 versus KSh 70 remains undecided. The migration allows either price but leaves it unset; it does not collect payments or enforce post-trial lockout. Those require a confirmed price and payment method.
+- Migration `003_staff_approval_and_billing.sql` depends on migrations 001 and 002. It has not been run against any database.
 
 
 ## Phase 5 commercial and account-authorisation decisions
