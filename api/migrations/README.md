@@ -126,3 +126,17 @@ Apply `004_staff_branch_assignment_history.sql` only after migrations 001–003 
 - The migration has not been applied to staging or production. Do not deploy the endpoint until migration 004 is applied and verified on staging.
 
 Migration 004 is additive. To reverse it in a disposable staging environment, restore the pre-migration snapshot; dropping the history table would erase the audit trail. Never roll it back in production without a separately reviewed data-retention plan.
+
+
+## Phase 11 — shared authentication rate limits
+
+Apply `005_auth_rate_limits.sql` only after migrations 001–004 have passed on a restored staging database.
+
+- Creates a shared PostgreSQL counter store; limits are shared across API instances rather than held only in one process.
+- Login: 40 attempts per client IP and 8 attempts per client-IP/email pair per 15 minutes.
+- Registration: 5 attempts per client IP and 3 attempts per client-IP/email pair per hour.
+- Legacy owner setup: 5 attempts per client IP per hour.
+- Identifiers are HMAC-SHA256 hashed before storage. The HMAC key uses `RATE_LIMIT_SECRET` or falls back to the existing `JWT_SECRET`; configure a strong secret (at least 32 characters).
+- Rate limiting fails closed with HTTP 503 if the shared store is unavailable; over-limit requests receive HTTP 429 and `Retry-After`.
+- Express trusts one proxy hop for client IP attribution; verify this matches the staging/Render ingress topology before deployment.
+- This is request throttling, not email verification, account recovery, bot detection, or a full abuse-monitoring system.
