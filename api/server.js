@@ -19,9 +19,22 @@ const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 
+const allowedFrontendOrigins = new Set(
+  String(process.env.FRONTEND_ORIGIN || "")
+    .split(",")
+    .map(origin => origin.trim())
+    .filter(Boolean)
+);
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_ORIGIN || false
+    origin(origin, callback) {
+      // Permit server-to-server requests without an Origin header.
+      if (!origin || allowedFrontendOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Origin is not allowed by CORS"));
+    }
   })
 );
 
