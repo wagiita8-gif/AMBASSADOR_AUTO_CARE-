@@ -3,7 +3,7 @@
   'use strict';
 
   const API_BASE = 'https://ambassador-auto-care.onrender.com';
-  const SHOP_ID = 'fe94ff4e-e3a8-4fb4-88a1-3a1fc0eef824';
+  const LEGACY_SHOP_ID = 'fe94ff4e-e3a8-4fb4-88a1-3a1fc0eef824';
   const STORAGE_KEY = 'ambassadors_pos_auth_v1';
 
   let currentSession = null;
@@ -114,6 +114,8 @@
       font-size: 10px !important;
     }
 
+    #shopSwitcher { max-width:210px; min-width:120px; border:1px solid var(--line); border-radius:8px; padding:7px 9px; background:var(--white); color:var(--ink); font-size:11px; font-weight:750; }
+
     #authLogout {
       border: 1px solid var(--line);
       background: var(--white);
@@ -139,12 +141,12 @@
     <div class="auth-card">
       <div class="auth-mark">A</div>
 
-      <div class="eyebrow">AMBASSADORS AUTO CARE</div>
+      <div class="eyebrow">AUTO CARE POS</div>
 
       <h1>Welcome back</h1>
 
       <p>
-        Sign in using your authorized shop account.
+        Sign in to access your business and assigned branches.
       </p>
 
       <form id="authForm">
@@ -225,45 +227,44 @@
   }
 
   async function verifyToken(token) {
-    const response = await fetch(
-      `${API_BASE}/api/auth/session`,
-      {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/json'
-        }
-      }
-    );
-
+    const response = await fetch(API_BASE + '/api/auth/platform-session', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }
+    });
     const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      throw new Error(
-        data.error || 'Your session could not be verified.'
-      );
-    }
-
-    const shop = Array.isArray(data.shops)
-      ? data.shops.find(item => item.shop_id === SHOP_ID)
-      : null;
-
-    if (!shop) {
-      throw new Error(
-        'This account does not belong to this shop.'
-      );
-    }
-
-    return {
-      token,
-      user: data.user,
-      shopId: shop.shop_id,
-      shopName: shop.shop_name,
-      role: shop.role
-    };
+    if (!response.ok) throw new Error(data.error || 'Your session could not be verified.');
+    const businesses = Array.isArray(data.businesses) ? data.businesses : [];
+    const shops = businesses.flatMap(business => (business.shops || []).map(shop => ({
+      ...shop, business_id: business.id, business_name: business.name
+    })));
+    if (!shops.length) throw new Error('This account has no active shop or branch access.');
+    const shop = shops.find(item => item.shop_id === LEGACY_SHOP_ID) || shops[0];
+    return { token, user: data.user, businesses, shops, shopId: shop.shop_id,
+      shopName: shop.shop_name, businessId: shop.business_id,
+      businessName: shop.business_name, role: shop.role };
   }
 
-  
+  function persistSession(session) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      token: session.token, user: session.user, businesses: session.businesses || [],
+      shops: session.shops || [], shopId: session.shopId, shopName: session.shopName,
+      businessId: session.businessId || null, businessName: session.businessName || null,
+      role: session.role
+    }));
+  }
+
+  function switchShop(shopId) {
+    if (!currentSession) return false;
+    const shop = (currentSession.shops || []).find(item => item.shop_id === shopId);
+    if (!shop || shop.shop_id === currentSession.shopId) return false;
+    currentSession = { ...currentSession, shopId: shop.shop_id, shopName: shop.shop_name,
+      businessId: shop.business_id, businessName: shop.business_name, role: shop.role };
+    persistSession(currentSession);
+    unlock(currentSession);
+    document.dispatchEvent(new CustomEvent('pos:shop-changed'));
+    document.dispatchEvent(new CustomEvent('pos:authenticated'));
+    return true;
+  }
   function unlock(session) {
     currentSession = session;
 
@@ -282,6 +283,25 @@
       button.addEventListener('click', logout);
 
       header.appendChild(button);
+    }
+
+    let switcher = document.getElementById('shopSwitcher');
+    if (header && (session.shops || []).length > 1) {
+      if (!switcher) {
+        switcher = document.createElement('select');
+        switcher.id = 'shopSwitcher';
+        switcher.setAttribute('aria-label', 'Switch shop branch');
+        switcher.addEventListener('change', event => switchShop(event.target.value));
+        header.appendChild(switcher);
+      }
+      switcher.innerHTML = (session.shops || []).map(shop => {
+        const label = shop.business_name ? shop.business_name + ' · ' + shop.shop_name : shop.shop_name;
+        return '<option value="' + shop.shop_id + '">' + label + '</option>';
+      }).join('');
+      switcher.value = session.shopId;
+      switcher.hidden = false;
+    } else if (switcher) {
+      switcher.hidden = true;
     }
 
     // Display the signed-in account and role.
@@ -381,16 +401,7 @@ session.user = {
   email: data.user?.email || email
 };
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        token: session.token,
-        user: session.user,
-        shopId: session.shopId,
-        shopName: session.shopName,
-        role: session.role
-      })
-    );
+    persistSession(session);
 
     return session;
   }
@@ -427,43 +438,25 @@ session.user = {
   
 async function restoreSession() {
   const saved = readStoredSession();
-
-  if (
-    !saved ||
-    typeof saved.token !== 'string' ||
-    saved.shopId !== SHOP_ID ||
-    !saved.user ||
-    !saved.role
-  ) {
-    lock();
-    return;
-  }
-
+  if (!saved || typeof saved.token !== 'string' || !saved.user || !saved.role) { lock(); return; }
   setBusy(true);
-
   try {
     const session = await verifyToken(saved.token);
     unlock(session);
-
   } catch (error) {
-    // Keep an existing session available when the server
-    // cannot be reached. Do not erase it just because we're offline.
-    if (
-      !navigator.onLine ||
-      error instanceof TypeError
-    ) {
-      unlock(saved);
+    if (!navigator.onLine || error instanceof TypeError) {
+      const offlineSession = { ...saved, shops: Array.isArray(saved.shops) && saved.shops.length ? saved.shops : [{
+        shop_id: saved.shopId, shop_name: saved.shopName || 'Saved branch', role: saved.role,
+        business_id: saved.businessId || null, business_name: saved.businessName || null
+      }] };
+      unlock(offlineSession);
       setMessage('Offline mode: using this device’s saved session.');
     } else {
       clearStoredSession();
       lock('Your session expired or is no longer valid. Sign in again.');
     }
-  } finally {
-    setBusy(false);
-  }
+  } finally { setBusy(false); }
 }
-
-  
 
   window.POS_AUTH = {
     get token() {
@@ -478,9 +471,11 @@ async function restoreSession() {
       return currentSession?.shopId || null;
     },
 
-    get role() {
-      return currentSession?.role || null;
-    },
+    get role() { return currentSession?.role || null; },
+    get shops() { return currentSession?.shops || []; },
+    get businesses() { return currentSession?.businesses || []; },
+    get shopName() { return currentSession?.shopName || null; },
+    switchShop,
 
     get authenticated() {
       return Boolean(currentSession?.token);
