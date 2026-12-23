@@ -71,3 +71,17 @@ The public endpoint `POST /api/auth/register` creates a business, its first bran
 ## Phase 4 — branch invitations and archival
 
 Apply `002_branch_management.sql` only after `001_business_accounts.sql` has been reviewed and successfully tested on a restored staging database. Invitation codes have no expiry and are single-use. Their separate cancellation codes can cancel only unused invitations. Branch-removal confirmation codes are one-time and expire after 15 minutes. Branch removal sets `shops.archived_at`; it does not delete the shop or any transaction history. A business cannot archive its last active branch.
+
+
+## Phase 5 — staff approval and trial foundation
+
+Apply `003_staff_approval_and_trials.sql` only after migrations 001 and 002 have been reviewed and tested on a restored staging database.
+
+- Existing staff are backfilled as approved to avoid locking out current users.
+- Manager-created staff accounts are pending until the business owner approves them in Staff Management.
+- Only an owner can approve. API access is blocked for pending staff even if they attempt to call endpoints directly.
+- Staff accounts created by the owner are authorised immediately as the owner's creation action is the approval.
+- New businesses receive a 14-day trial window. The existing Ambassadors business is marked exempt based on its fixed business identity, not its name.
+- The KSh 50/KSh 70 monthly amount is not selected. `monthly_price_kes` remains unset until the decision is made; payment enforcement is not enabled.
+
+Migration order is 001, then 002, then 003. This migration is additive and has not been run against staging or production.
