@@ -121,6 +121,7 @@
       font-size:12px; font-weight:750; cursor:pointer;
     }
     #authRegisterForm[hidden], #authForm[hidden] { display:none !important; }
+    #authRegisterMessage { min-height:18px; color:#dc2626; font-size:11px; margin-top:12px; }
 
     #shopSwitcher { max-width:210px; min-width:120px; border:1px solid var(--line); border-radius:8px; padding:7px 9px; background:var(--white); color:var(--ink); font-size:11px; font-weight:750; }
 
@@ -221,6 +222,7 @@
           <input id="registerPasswordConfirm" type="password" required minlength="12" maxlength="200"
             autocomplete="new-password" placeholder="Enter the password again">
         </label>
+        <div id="authRegisterMessage" role="alert" aria-live="polite"></div>
         <button class="auth-submit" id="registerSubmit" type="submit">Create business account</button>
         <button class="auth-switch" id="showLogin" type="button">Already have an account? Sign in</button>
       </form>
@@ -239,6 +241,7 @@
   const passwordInput = document.getElementById('authPassword');
   const submitButton = document.getElementById('authSubmit');
   const message = document.getElementById('authMessage');
+  const registerMessage = document.getElementById('authRegisterMessage');
   const registerForm = document.getElementById('authRegisterForm');
   const registerSubmit = document.getElementById('registerSubmit');
   const showRegister = document.getElementById('showRegister');
@@ -260,6 +263,7 @@
 
   function setMessage(text) {
     message.textContent = text || '';
+    registerMessage.textContent = text || '';
   }
 
   function setBusy(value) {
