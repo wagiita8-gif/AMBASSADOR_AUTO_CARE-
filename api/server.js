@@ -1383,7 +1383,7 @@ const createBusinessRouter = require("./routes/businesses");
 
 app.use(
   "/api/auth",
-  createBusinessRouter({ pool, authenticateToken })
+  createBusinessRouter({ pool, authenticateToken, createToken })
 );
 
 // --------------------------------------------------
