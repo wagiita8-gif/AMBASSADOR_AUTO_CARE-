@@ -270,3 +270,12 @@ This file records the product and technical direction agreed in conversation. It
 - Offline sale queue records include the business ID as well as the branch/shop ID. Replay checks both IDs against the currently authenticated session before sending.
 - The server sales route already stores a unique (shop_id, request_id) key and checks for an existing request before creating another sale. This provides branch-scoped retry idempotency.
 - Browser/device and database integration testing remains pending; see docs/OFFLINE_MULTI_BRANCH_TEST_PLAN.md.
+
+
+## Phase 7 — automated subscription policy tests
+
+- Added a pure subscription pricing calculator used by the platform-session response to expose the estimated monthly branch total to authorised business users.
+- The count is computed from all active branches belonging to the business, not merely the branches visible to a staff member. Archived branches are excluded.
+- Original Ambassadors exemption is respected by immutable `billing_exempt` state.
+- Added Node's built-in test runner (`npm test`) with coverage for 0–3 branches, discounted branches 4+, exemption, configurable policy inputs, and invalid pricing inputs.
+- These unit tests do not replace staging integration/browser tests. Migrations remain unapplied and no deployment has occurred.
