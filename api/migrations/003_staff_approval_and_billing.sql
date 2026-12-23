@@ -26,6 +26,17 @@ CREATE INDEX IF NOT EXISTS idx_staff_account_approvals_pending
   ON staff_account_approvals (shop_id, created_at)
   WHERE status = 'pending';
 
+-- Preserve access for existing staff. Only accounts created after this
+-- migration are subject to the new owner-approval workflow.
+INSERT INTO staff_account_approvals
+  (shop_id, user_id, business_id, requested_by, status, reviewed_by, reviewed_at)
+SELECT su.shop_id, su.user_id, s.business_id, su.user_id,
+       'approved', su.user_id, NOW()
+FROM shop_users su
+JOIN shops s ON s.id = su.shop_id
+WHERE su.role = 'staff'
+ON CONFLICT (shop_id, user_id) DO NOTHING;
+
 ALTER TABLE businesses
   ADD COLUMN IF NOT EXISTS trial_started_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ,
