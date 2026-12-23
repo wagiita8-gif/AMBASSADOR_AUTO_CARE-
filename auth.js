@@ -607,6 +607,7 @@ async function restoreSession() {
     get businesses() { return currentSession?.businesses || []; },
     get shopName() { return currentSession?.shopName || null; },
     get businessId() { return currentSession?.businessId || null; },
+    get apiBase() { return API_BASE; },
     switchShop,
 
     get authenticated() {
