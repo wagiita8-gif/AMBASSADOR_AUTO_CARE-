@@ -1240,60 +1240,121 @@ $('saveBusinessProfile')?.addEventListener('click', saveBusinessProfile);
 
 async function loadStaff() {
   const auth = getAuth();
-
   if (!auth || !['owner', 'manager'].includes(auth.role)) {
     throw new Error('You are not authorized to manage accounts.');
   }
 
   const message = $('staffMessage');
   const rows = $('staffRows');
+  const ownerTools = $('staffOwnerTools');
+  message.textContent = 'Loading branch accounts...';
 
-  message.textContent = 'Loading accounts...';
+  const businessShops = auth.role === 'owner'
+    ? (auth.shops || []).filter(shop => shop.business_id === auth.businessId)
+    : (auth.shops || []).filter(shop => shop.shop_id === auth.shopId);
+  const branches = businessShops.length ? businessShops : [{
+    shop_id: auth.shopId, shop_name: auth.shopName, business_id: auth.businessId
+  }];
 
-  const response = await fetch(
-    `${API_BASE}/api/shops/${auth.shopId}/staff`,
-    {
-      headers: {
-        Authorization: `Bearer ${auth.token}`,
-        Accept: 'application/json'
-      }
-    }
+  const branchStaff = await Promise.all(branches.map(async shop => {
+    const response = await fetch(`${API_BASE}/api/shops/${encodeURIComponent(shop.shop_id)}/staff`, {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Could not load ${shop.shop_name} accounts.`);
+    return { shop, staff: data.staff || [] };
+  }));
+
+  const entries = branchStaff.flatMap(({ shop, staff }) => staff.map(user => ({
+    ...user, branchId: shop.shop_id, branchName: shop.shop_name
+  })));
+  const uniqueEntries = entries.filter((item, index) =>
+    entries.findIndex(other => other.id === item.id && other.branchId === item.branchId) === index
   );
+  const assignmentsByUser = new Map();
+  uniqueEntries.filter(item => item.role === 'staff').forEach(item => {
+    if (!assignmentsByUser.has(item.id)) assignmentsByUser.set(item.id, new Set());
+    assignmentsByUser.get(item.id).add(item.branchId);
+  });
 
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.error || 'Could not load accounts.');
-  }
-
-  rows.innerHTML = (data.staff || []).map(user => {
+  if (ownerTools) ownerTools.hidden = auth.role !== 'owner';
+  rows.innerHTML = uniqueEntries.map(user => {
     const status = String(user.approval_status || 'approved').toLowerCase();
     const statusLabel = status === 'pending' ? 'Awaiting owner approval'
       : status === 'rejected' ? 'Rejected' : 'Active';
-    const action = status === 'pending' && auth.role === 'owner'
-      ? `<button class="mini" data-approve-staff="${esc(user.id)}">Approve</button>`
+    const actionParts = [];
+    if (status === 'pending' && auth.role === 'owner' && user.role === 'staff') {
+      actionParts.push(`<button class="mini" data-approve-staff="${esc(user.id)}" data-approve-shop="${esc(user.branchId)}">Approve</button>`);
+    }
+    if (auth.role === 'owner' && user.role === 'staff') {
+      const existing = assignmentsByUser.get(user.id) || new Set();
+      const destinations = branches.filter(shop =>
+        shop.shop_id !== user.branchId && !existing.has(shop.shop_id)
+      );
+      if (destinations.length) {
+        const options = destinations.map(shop =>
+          `<option value="${esc(shop.shop_id)}">${esc(shop.shop_name)}</option>`
+        ).join('');
+        actionParts.push(`
+          <select aria-label="Move ${esc(user.email)} to branch" data-move-destination="${esc(user.id)}" data-from-shop="${esc(user.branchId)}">
+            <option value="">Move to branch…</option>${options}
+          </select>
+          <button class="mini" data-move-staff="${esc(user.id)}" data-from-shop="${esc(user.branchId)}">Move</button>
+        `);
+      }
+    }
+    const swapChoice = auth.role === 'owner' && user.role === 'staff'
+      ? `<label><input type="checkbox" data-swap-staff data-user-id="${esc(user.id)}" data-shop-id="${esc(user.branchId)}" aria-label="Select ${esc(user.email)} for branch swap"></label>`
       : '';
     return `
       <tr>
+        <td>${esc(user.branchName)}</td>
         <td>${esc(user.email)}</td>
-        <td>${esc(user.role.toUpperCase())}</td>
+        <td>${esc(String(user.role).toUpperCase())}</td>
         <td><span class="pill ${status === 'pending' ? 'low' : status === 'rejected' ? 'red' : ''}">${statusLabel}</span></td>
-        <td>${action}</td>
+        <td>${swapChoice} ${actionParts.join(' ')}</td>
       </tr>
     `;
-  }).join('') || emptyRow(4, 'No accounts found.');
+  }).join('') || emptyRow(5, 'No accounts found.');
 
-  message.textContent = `${data.staff.length} account(s) registered.`;
+  message.textContent = auth.role === 'owner'
+    ? `${uniqueEntries.length} account assignment(s) across ${branches.length} active branch(es).`
+    : `${uniqueEntries.length} account(s) in this branch.`;
 }
 
-async function approveStaffAccount(userId) {
+async function submitStaffReassignment(assignments, confirmMessage) {
+  const auth = getAuth();
+  if (!auth || auth.role !== 'owner' || !auth.businessId) {
+    throw new Error('Only the business owner can move or swap staff.');
+  }
+  if (!confirm(confirmMessage)) return;
+
+  const response = await fetch(
+    `${API_BASE}/api/businesses/${encodeURIComponent(auth.businessId)}/staff/reassign`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({ assignments })
+    }
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Staff reassignment failed.');
+  toast(data.message || 'Staff assignments updated.');
+  await loadStaff();
+}
+
+async function approveStaffAccount(userId, shopId) {
   const auth = getAuth();
   if (!auth || auth.role !== 'owner') {
     toast('Only the business owner can approve staff access.');
     return;
   }
   const response = await fetch(
-    `${API_BASE}/api/shops/${auth.shopId}/staff/${encodeURIComponent(userId)}/approve`,
+    `${API_BASE}/api/shops/${encodeURIComponent(shopId)}/staff/${encodeURIComponent(userId)}/approve`,
     {
       method: 'POST',
       headers: {
@@ -1309,14 +1370,60 @@ async function approveStaffAccount(userId) {
 }
 
 $('staffRows').addEventListener('click', async event => {
-  const button = event.target.closest('[data-approve-staff]');
-  if (!button) return;
-  button.disabled = true;
+  const approve = event.target.closest('[data-approve-staff]');
+  const move = event.target.closest('[data-move-staff]');
+  if (approve) {
+    approve.disabled = true;
+    try {
+      await approveStaffAccount(approve.dataset.approveStaff, approve.dataset.approveShop);
+    } catch (error) {
+      toast(error.message || 'Could not approve staff account.');
+      approve.disabled = false;
+    }
+    return;
+  }
+  if (move) {
+    const selector = $('staffRows').querySelector(
+      `[data-move-destination="${CSS.escape(move.dataset.moveStaff)}"][data-from-shop="${CSS.escape(move.dataset.fromShop)}"]`
+    );
+    const destination = selector?.value;
+    if (!destination) {
+      toast('Choose a destination branch first.');
+      return;
+    }
+    move.disabled = true;
+    try {
+      await submitStaffReassignment([{
+        userId: move.dataset.moveStaff,
+        fromShopId: move.dataset.fromShop,
+        toShopId: destination
+      }], 'Move this staff member to the selected branch? Their access to the source branch will be removed.');
+    } catch (error) {
+      toast(error.message || 'Could not move staff member.');
+      move.disabled = false;
+    }
+  }
+});
+
+$('swapStaffBtn')?.addEventListener('click', async () => {
+  const selected = [...$('staffRows').querySelectorAll('[data-swap-staff]:checked')];
+  if (selected.length !== 2) {
+    toast('Select exactly two staff members to swap.');
+    return;
+  }
+  const [first, second] = selected;
+  if (first.dataset.userId === second.dataset.userId ||
+      first.dataset.shopId === second.dataset.shopId) {
+    toast('Choose two different staff members from two different branches.');
+    return;
+  }
   try {
-    await approveStaffAccount(button.dataset.approveStaff);
+    await submitStaffReassignment([
+      { userId: first.dataset.userId, fromShopId: first.dataset.shopId, toShopId: second.dataset.shopId },
+      { userId: second.dataset.userId, fromShopId: second.dataset.shopId, toShopId: first.dataset.shopId }
+    ], 'Swap these two staff members between their branches? Both changes will happen together.');
   } catch (error) {
-    toast(error.message || 'Could not approve staff account.');
-    button.disabled = false;
+    toast(error.message || 'Could not swap staff assignments.');
   }
 });
 
