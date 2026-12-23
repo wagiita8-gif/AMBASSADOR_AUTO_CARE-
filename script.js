@@ -998,6 +998,7 @@ document.addEventListener('pos:logout', () => {
 
 document.addEventListener('pos:authenticated', async () => {
   activateShopDatabase();
+  loadBusinessProfile();
   activateAccountCart();
   render();
     const role = String(getAuth()?.role || '').toLowerCase();
@@ -1034,6 +1035,80 @@ document.addEventListener('pos:authenticated', async () => {
 // --------------------------------------------------
 // STAFF MANAGEMENT
 // --------------------------------------------------
+
+async function loadBusinessProfile() {
+  const auth = getAuth();
+  const card = $('businessProfileCard');
+  if (!card) return;
+  const canEdit = auth && auth.businessId && ['owner', 'manager'].includes(auth.role);
+  card.hidden = !canEdit;
+  if (!canEdit) return;
+  const message = $('businessProfileMessage');
+  message.textContent = 'Loading business profile...';
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/businesses/${auth.businessId}/profile`, {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load business profile.');
+    const business = data.business || {};
+    const contact = business.contact_details || {};
+    const location = business.location_details || {};
+    const brand = business.brand_settings || {};
+    $('businessProfileName').value = business.name || '';
+    $('businessProfileLogo').value = business.logo_url || '';
+    $('businessProfilePhone').value = contact.phone || '';
+    $('businessProfileEmail').value = contact.email || '';
+    $('businessProfileLocation').value = location.address || location.city || '';
+    $('businessProfileColour').value = /^#[0-9a-f]{6}$/i.test(brand.primaryColor || '') ? brand.primaryColor : '#16a34a';
+    $('businessProfileReceipt').value = brand.receiptFooter || '';
+    message.textContent = `Business ID: ${business.id}. This ID stays the same if the business name changes.`;
+  } catch (error) {
+    message.textContent = error.message || 'Could not load business profile.';
+  }
+}
+
+async function saveBusinessProfile() {
+  const auth = getAuth();
+  if (!auth?.businessId || !['owner', 'manager'].includes(auth.role)) {
+    toast('Only a business owner or manager can edit this profile.');
+    return;
+  }
+  const message = $('businessProfileMessage');
+  message.textContent = 'Saving business profile...';
+  const payload = {
+    name: $('businessProfileName').value.trim(),
+    logoUrl: $('businessProfileLogo').value.trim() || null,
+    contactDetails: {
+      phone: $('businessProfilePhone').value.trim(),
+      email: $('businessProfileEmail').value.trim()
+    },
+    locationDetails: { address: $('businessProfileLocation').value.trim() },
+    brandSettings: {
+      primaryColor: $('businessProfileColour').value,
+      receiptFooter: $('businessProfileReceipt').value.trim()
+    }
+  };
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/businesses/${auth.businessId}/profile`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not save business profile.');
+    message.textContent = 'Business profile saved. Branch names and branch records were not changed.';
+    document.dispatchEvent(new CustomEvent('pos:business-profile-updated', { detail: data.business }));
+  } catch (error) {
+    message.textContent = error.message || 'Could not save business profile.';
+  }
+}
+
+$('saveBusinessProfile')?.addEventListener('click', saveBusinessProfile);
 
 async function loadStaff() {
   const auth = getAuth();
