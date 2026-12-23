@@ -25,5 +25,11 @@ jobs:
           node-version: 22
       - name: Install API dependencies
         run: npm install
+      - name: Check backend and frontend JavaScript syntax
+        run: |
+          node --check server.js
+          node --check ../auth.js
+          node --check ../script.js
+          node --check ../sw.js
       - name: Run API unit tests
         run: npm test
