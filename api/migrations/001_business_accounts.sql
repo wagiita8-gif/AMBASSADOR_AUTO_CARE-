@@ -4,6 +4,48 @@
 
 BEGIN;
 
+-- Fail safely if the live schema differs from the assumptions in this
+-- migration. No implicit type conversions or destructive alterations.
+DO $
+DECLARE
+  v_users_id_type TEXT;
+  v_shops_id_type TEXT;
+  v_shop_users_user_id_type TEXT;
+  v_shop_users_shop_id_type TEXT;
+BEGIN
+  SELECT data_type INTO v_users_id_type
+    FROM information_schema.columns
+   WHERE table_schema = current_schema()
+     AND table_name = 'users'
+     AND column_name = 'id';
+
+  SELECT data_type INTO v_shops_id_type
+    FROM information_schema.columns
+   WHERE table_schema = current_schema()
+     AND table_name = 'shops'
+     AND column_name = 'id';
+
+  SELECT data_type INTO v_shop_users_user_id_type
+    FROM information_schema.columns
+   WHERE table_schema = current_schema()
+     AND table_name = 'shop_users'
+     AND column_name = 'user_id';
+
+  SELECT data_type INTO v_shop_users_shop_id_type
+    FROM information_schema.columns
+   WHERE table_schema = current_schema()
+     AND table_name = 'shop_users'
+     AND column_name = 'shop_id';
+
+  IF v_users_id_type IS DISTINCT FROM 'uuid'
+     OR v_shops_id_type IS DISTINCT FROM 'uuid'
+     OR v_shop_users_user_id_type IS DISTINCT FROM 'uuid'
+     OR v_shop_users_shop_id_type IS DISTINCT FROM 'uuid' THEN
+    RAISE EXCEPTION
+      'Schema preflight failed: expected users.id, shops.id, shop_users.user_id and shop_users.shop_id to be UUID columns. No migration applied.';
+  END IF;
+END $;
+
 CREATE TABLE IF NOT EXISTS businesses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 2 AND 160),
