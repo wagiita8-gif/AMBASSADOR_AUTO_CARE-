@@ -24,7 +24,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
 
   async function deliverAuthEmail(email, token, purpose) {
     const url = new URL(mailer.publicAppUrl());
-    url.searchParams.set(purpose === "verify_email" ? "verifyToken" : "resetToken", token);
+    url.hash = new URLSearchParams({ [purpose === "verify_email" ? "verifyToken" : "resetToken"]: token }).toString();
     const verify = purpose === "verify_email";
     const action = verify ? "Verify your Auto Care POS account" : "Reset your Auto Care POS password";
     const expiry = verify ? "24 hours" : "30 minutes";
