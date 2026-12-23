@@ -213,7 +213,7 @@ This file records the product and technical direction agreed in conversation. It
 - New business registrations receive a 14-day trial window from database defaults.
 - The existing Ambassadors business is exempt by its permanent business UUID derived from the original Ambassadors shop, not by its display name. Every Ambassadors branch linked to that business inherits the exemption.
 - Businesses with identical display names remain distinct because business IDs, memberships, branches, subscriptions and records are keyed by unique business UUIDs. Names and slugs are labels, never tenant identity.
-- Monthly price is deliberately not hard-coded yet: KSh 50 versus KSh 70 remains undecided. The migration allows either price but leaves it unset; it does not collect payments or enforce post-trial lockout. Those require a confirmed price and payment method.
+- Subscription price is KSh 50 per active branch per month. The first three active branches are charged at KSh 50 each; each additional branch receives a KSh 10 discount and costs KSh 40 per month. The original Ambassadors business remains exempt by immutable business ID.
 - Migration `003_staff_approval_and_billing.sql` depends on migrations 001 and 002. It has not been run against any database.
 
 
@@ -222,7 +222,7 @@ This file records the product and technical direction agreed in conversation. It
 - Business names are display labels only. The immutable business UUID is the account identity and tenant boundary; duplicate business names are allowed and never merge accounts.
 - The owner remains responsible for authorising staff access. A manager may create a staff account, but it remains pending until the business owner approves it. An owner-created staff account is approved immediately. Managers cannot create owner accounts.
 - New businesses receive a 14-day trial window.
-- After the trial, the intended model is a monthly subscription. The price is not final: KSh 50 and KSh 70 remain candidates. The database accepts either price but leaves it unset until the decision is confirmed.
+- After the 14-day trial, subscription pricing is KSh 50 per active branch per month. The first three active branches cost KSh 50 each; branches beyond the third cost KSh 40 each (KSh 10 discount per additional branch).
 - The original Ambassadors business is permanently exempt. Exemption is attached to its immutable business ID, resolved from the existing Ambassadors shop UUID during migration—not to the text of the business name. Every branch linked to that business shares the exemption.
 - The current Phase 5 billing work is foundational only: trial dates and billing state are stored, but payment collection, reminders, subscription enforcement and automated renewals are not implemented.
 - Business profile API supports editing the business display name, logo URL, brand settings, contact details and location details. The business UUID and slug remain unchanged when the display name changes.
@@ -236,7 +236,7 @@ This file records the product and technical direction agreed in conversation. It
 - The business profile API and Settings form support editing the business display name, HTTPS logo URL, contact details, location and basic brand/receipt settings.
 - Platform session includes trial and exemption metadata. The Settings profile displays the 14-day trial end or the permanent Ambassadors exemption.
 - Business name changes do not change the immutable business UUID or branch names.
-- Still outstanding in Phase 5: server-enforced feature toggles, export improvements and deeper UI/role testing. Payment collection and paid-access enforcement are deliberately not enabled until the final KSh 50 vs KSh 70 price and payment workflow are decided.
+- Still outstanding: data export coverage and deeper UI/role testing. Payment collection and paid-access enforcement remain disabled until the payment workflow is designed and tested.
 
 
 ### Phase 5 — business profile, branding and optional POS modules
@@ -251,3 +251,22 @@ This file records the product and technical direction agreed in conversation. It
 - Missing feature flags default to enabled for backward compatibility with existing businesses.
 - The existing `businesses.feature_settings` JSONB column stores the switches; no new database migration is required for this profile/settings layer.
 - Feature changes apply to the current session immediately and are included in subsequent authenticated sessions for every branch in the business.
+
+
+### Confirmed branch subscription pricing
+
+- Standard price: KSh 50 per active branch per month after the 14-day trial.
+- The first three active branches are charged at KSh 50 each.
+- Every active branch after the third receives a KSh 10 discount and costs KSh 40 per month.
+- Formula: (min(active branches, 3) x 50) + (max(active branches - 3, 0) x 40).
+- The original Ambassadors business and every branch under its immutable business ID remain permanently exempt.
+- A different business with the same display name is not exempt.
+- Migration 003 stores the base branch price and discount policy; payment collection and access enforcement are not implemented.
+
+### Phase 6 progress — export and offline queue hardening
+
+- Settings supports CSV exports for products, sales, customers, suppliers, purchases, expenses, customer payments and supplier payments, alongside the full JSON backup.
+- Export filenames identify the active branch. Exports use the active branch's local dataset; they do not combine other branches or businesses.
+- Offline sale queue records include the business ID as well as the branch/shop ID. Replay checks both IDs against the currently authenticated session before sending.
+- The server sales route already stores a unique (shop_id, request_id) key and checks for an existing request before creating another sale. This provides branch-scoped retry idempotency.
+- Browser/device and database integration testing remains pending; see docs/OFFLINE_MULTI_BRANCH_TEST_PLAN.md.
