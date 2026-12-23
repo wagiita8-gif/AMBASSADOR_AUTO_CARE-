@@ -49,3 +49,9 @@ jobs:
           node --check ../sw.js
       - name: Run API unit tests
         run: npm test
+      - name: Validate migration SQL syntax
+        run: |
+          for migration in migrations/005_auth_rate_limits.sql; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+            psql "$DATABASE_URL" -c "DROP TABLE IF EXISTS api_rate_limits CASCADE;"
+          done
