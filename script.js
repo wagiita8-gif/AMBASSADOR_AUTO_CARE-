@@ -996,8 +996,14 @@ document.addEventListener('pos:logout', () => {
   renderCart();
 });
 
+document.addEventListener('pos:shop-changed', () => {
+  applyBusinessAccountSettings();
+  loadBusinessProfile();
+});
+
 document.addEventListener('pos:authenticated', async () => {
   activateShopDatabase();
+  applyBusinessAccountSettings();
   loadBusinessProfile();
   activateAccountCart();
   render();
@@ -1036,6 +1042,93 @@ document.addEventListener('pos:authenticated', async () => {
 // STAFF MANAGEMENT
 // --------------------------------------------------
 
+const BUSINESS_FEATURE_PAGES = {
+  suppliers: 'suppliers',
+  purchases: 'purchases',
+  transfers: 'transfers',
+  customers: 'customers',
+  expenses: 'expenses',
+  cash: 'cash',
+  reports: 'reports'
+};
+
+function isBusinessFeatureEnabled(feature) {
+  const auth = getAuth();
+  const business = auth?.businesses?.find(item => item.id === auth.businessId);
+  return !business?.featureSettings || business.featureSettings[feature] !== false;
+}
+
+function applyBusinessAccountSettings(profile = null) {
+  const auth = getAuth();
+  if (!auth) return;
+  const business = profile || auth.businesses?.find(item => item.id === auth.businessId) || null;
+  const brand = business?.brand_settings || business?.brandSettings || {};
+  const logoUrl = business?.logo_url || business?.logoUrl || '';
+  const colour = /^#[0-9a-f]{6}$/i.test(brand.primaryColor || '') ? brand.primaryColor : '';
+  const featureSettings = business?.feature_settings || business?.featureSettings || {};
+  window.POS_BUSINESS_BRAND = {
+    name: business?.name || auth.businessName || 'Auto Care Business',
+    logoUrl,
+    primaryColor: colour,
+    receiptFooter: typeof brand.receiptFooter === 'string' ? brand.receiptFooter : '',
+    contactDetails: business?.contact_details || business?.contactDetails || {},
+    locationDetails: business?.location_details || business?.locationDetails || {}
+  };
+
+  if (colour) {
+    document.documentElement.style.setProperty('--g', colour);
+    document.documentElement.style.setProperty('--gd', colour);
+    document.documentElement.style.setProperty('--gs', `color-mix(in srgb, ${colour} 12%, white)`);
+  }
+
+  const mark = document.querySelector('.brand .mark');
+  if (mark) {
+    mark.replaceChildren();
+    if (logoUrl && /^https:\/\//i.test(logoUrl)) {
+      const image = document.createElement('img');
+      image.src = logoUrl;
+      image.alt = '';
+      image.style.cssText = 'width:100%;height:100%;object-fit:contain;border-radius:inherit';
+      image.onerror = () => {
+        mark.replaceChildren(document.createTextNode((business?.name || 'A').charAt(0).toUpperCase()));
+        mark.style.background = 'var(--g)';
+      };
+      mark.appendChild(image);
+      mark.style.background = 'transparent';
+    } else {
+      mark.textContent = (business?.name || 'A').charAt(0).toUpperCase();
+      mark.style.background = 'var(--g)';
+    }
+  }
+
+  Object.entries(BUSINESS_FEATURE_PAGES).forEach(([feature, page]) => {
+    const enabled = featureSettings[feature] !== false;
+    document.querySelectorAll(`[data-page="${page}"]`).forEach(item => { item.hidden = !enabled; });
+    const pageElement = document.getElementById(`page-${page}`);
+    if (pageElement) pageElement.hidden = !enabled;
+  });
+
+  const actionFeatures = {
+    'add-supplier': 'suppliers',
+    'add-purchase': 'purchases',
+    'add-customer': 'customers',
+    'add-expense': 'expenses'
+  };
+  document.querySelectorAll('[data-action]').forEach(item => {
+    const feature = actionFeatures[item.dataset.action];
+    if (feature) item.hidden = featureSettings[feature] === false;
+  });
+  document.querySelectorAll('[data-go]').forEach(item => {
+    const feature = Object.keys(BUSINESS_FEATURE_PAGES).find(key => BUSINESS_FEATURE_PAGES[key] === item.dataset.go);
+    if (feature) item.hidden = featureSettings[feature] === false;
+  });
+  const activePage = document.querySelector('.page.active');
+  const activeName = activePage?.id?.replace('page-', '');
+  if (activeName && BUSINESS_FEATURE_PAGES[activeName] && featureSettings[activeName] === false) {
+    go('home');
+  }
+}
+
 async function loadBusinessProfile() {
   const auth = getAuth();
   const card = $('businessProfileCard');
@@ -1062,6 +1155,12 @@ async function loadBusinessProfile() {
     $('businessProfileLocation').value = location.address || location.city || '';
     $('businessProfileColour').value = /^#[0-9a-f]{6}$/i.test(brand.primaryColor || '') ? brand.primaryColor : '#16a34a';
     $('businessProfileReceipt').value = brand.receiptFooter || '';
+    const features = business.feature_settings || {};
+    document.querySelectorAll('[data-business-feature]').forEach(input => {
+      const key = input.dataset.businessFeature;
+      input.checked = features[key] !== false;
+    });
+    applyBusinessAccountSettings(business);
     const billingInfo = $('businessBillingInfo');
     if (billingInfo) {
       if (business.billing_exempt) {
@@ -1098,7 +1197,12 @@ async function saveBusinessProfile() {
     brandSettings: {
       primaryColor: $('businessProfileColour').value,
       receiptFooter: $('businessProfileReceipt').value.trim()
-    }
+    },
+    featureSettings: Object.fromEntries(
+      Array.from(document.querySelectorAll('[data-business-feature]')).map(input =>
+        [input.dataset.businessFeature, input.checked]
+      )
+    )
   };
   try {
     const response = await fetch(`${API_BASE}/api/auth/businesses/${auth.businessId}/profile`, {
@@ -1277,6 +1381,12 @@ $('addStaffBtn').addEventListener('click', createStaffAccount);
 
 function go(p) {
   const role = String(getAuth()?.role || '').toLowerCase();
+
+  const feature = Object.keys(BUSINESS_FEATURE_PAGES).find(key => BUSINESS_FEATURE_PAGES[key] === p);
+  if (feature && !isBusinessFeatureEnabled(feature)) {
+    toast('This feature is currently disabled for this business.');
+    return;
+  }
 
   if (
     ['staff', 'reports'].includes(p) &&
@@ -3527,7 +3637,7 @@ Paid (${s.payment}): ${money(s.paid)}
 Balance: ${money(s.balance)}
 ${s.balance > 0 ? 'CREDIT SALE — PLEASE PAY BALANCE' : ''}
 --------------------------------
-${settings.receiptFooter || 'Thank you.'}
+${window.POS_BUSINESS_BRAND?.receiptFooter || settings.receiptFooter || 'Thank you.'}
 DEMO RECEIPT — NOT A TAX INVOICE
 `;
 
