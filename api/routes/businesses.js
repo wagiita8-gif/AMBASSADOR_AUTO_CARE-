@@ -140,6 +140,96 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
   });
 
 
+
+  router.post("/verify-email", authActionIpLimit, async (req, res) => {
+    const token = req.body?.token;
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/i.test(token)) return res.status(400).json({ error: "A valid verification token is required." });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const claimed = await client.query("UPDATE auth_email_tokens SET used_at = NOW() WHERE token_hash = $1 AND purpose = 'verify_email' AND used_at IS NULL AND expires_at > NOW() RETURNING user_id", [hashAuthToken(token)]);
+      if (!claimed.rows.length) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "This verification link is invalid or has expired. Request a new one." });
+      }
+      const userId = claimed.rows[0].user_id;
+      await client.query("UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1", [userId]);
+      await client.query("UPDATE auth_email_tokens SET used_at = NOW() WHERE user_id = $1 AND purpose = 'verify_email' AND used_at IS NULL", [userId]);
+      await client.query("COMMIT");
+      return res.json({ message: "Email verified. You can now sign in." });
+    } catch (error) {
+      if (client) await client.query("ROLLBACK").catch(() => {});
+      console.error("Email verification failed:", error.message);
+      return res.status(500).json({ error: "Unable to verify email right now." });
+    } finally { if (client) client.release(); }
+  });
+
+  router.post("/resend-verification", authActionIpLimit, authActionAccountLimit, async (req, res) => {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const generic = { message: "If the account needs verification, an email will be sent." };
+    if (!isValidEmail(email)) return res.status(202).json(generic);
+    try {
+      const found = await pool.query("SELECT id, email_verified_at FROM users WHERE email = $1", [email]);
+      if (found.rows.length && !found.rows[0].email_verified_at) {
+        const token = await issueEmailToken(pool, found.rows[0].id, "verify_email");
+        try { await deliverAuthEmail(email, token, "verify_email"); }
+        catch (mailError) { console.error("Verification resend failed:", mailError.message); }
+      }
+      return res.status(202).json(generic);
+    } catch (error) {
+      console.error("Verification resend failed:", error.message);
+      return res.status(503).json({ error: "Email service is temporarily unavailable." });
+    }
+  });
+
+  router.post("/forgot-password", authActionIpLimit, authActionAccountLimit, async (req, res) => {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const generic = { message: "If an account exists, password reset instructions will be sent." };
+    if (!isValidEmail(email)) return res.status(202).json(generic);
+    try {
+      const found = await pool.query("SELECT id FROM users WHERE email = $1", [email]);
+      if (found.rows.length) {
+        const token = await issueEmailToken(pool, found.rows[0].id, "password_reset");
+        try { await deliverAuthEmail(email, token, "password_reset"); }
+        catch (mailError) { console.error("Password reset email delivery failed:", mailError.message); }
+      }
+      return res.status(202).json(generic);
+    } catch (error) {
+      console.error("Password reset request failed:", error.message);
+      return res.status(503).json({ error: "Password reset is temporarily unavailable." });
+    }
+  });
+
+  router.post("/reset-password", authActionIpLimit, async (req, res) => {
+    const token = req.body?.token;
+    const password = req.body?.password;
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/i.test(token) || typeof password !== "string" ||
+        password.length < 12 || Buffer.byteLength(password, "utf8") > 72) {
+      return res.status(400).json({ error: "Use a valid reset link and a password between 12 and 72 UTF-8 bytes." });
+    }
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const found = await client.query("SELECT user_id FROM auth_email_tokens WHERE token_hash = $1 AND purpose = 'password_reset' AND used_at IS NULL AND expires_at > NOW() FOR UPDATE", [hashAuthToken(token)]);
+      if (!found.rows.length) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "This password reset link is invalid or has expired. Request another." });
+      }
+      const userId = found.rows[0].user_id;
+      const passwordHash = await bcrypt.hash(password, 12);
+      await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
+      await client.query("UPDATE auth_email_tokens SET used_at = NOW() WHERE user_id = $1 AND purpose = 'password_reset' AND used_at IS NULL", [userId]);
+      await client.query("COMMIT");
+      return res.json({ message: "Password updated. Sign in with your new password." });
+    } catch (error) {
+      if (client) await client.query("ROLLBACK").catch(() => {});
+      console.error("Password reset failed:", error.message);
+      return res.status(500).json({ error: "Unable to reset password right now." });
+    } finally { if (client) client.release(); }
+  });
+
   async function getBusinessRole(businessId, userId) {
     const result = await pool.query(
       `SELECT bu.role FROM business_users bu
