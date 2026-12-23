@@ -139,4 +139,4 @@ Apply `005_auth_rate_limits.sql` only after migrations 001–004 have passed on 
 - Identifiers are HMAC-SHA256 hashed before storage. The HMAC key uses `RATE_LIMIT_SECRET` or falls back to the existing `JWT_SECRET`; configure a strong secret (at least 32 characters).
 - Rate limiting fails closed with HTTP 503 if the shared store is unavailable; over-limit requests receive HTTP 429 and `Retry-After`.
 - Express trusts one proxy hop for client IP attribution; verify this matches the staging/Render ingress topology before deployment.
-- This is request throttling, not email verification, account recovery, bot detection, or a full abuse-monitoring system.
+- Expired counters older than 48 hours are cleaned opportunistically every 500 allowed requests per API process. This is request throttling, not email verification, account recovery, bot detection, or a full abuse-monitoring system.
