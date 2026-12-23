@@ -84,7 +84,23 @@ BEGIN
       'No existing owner membership found for shop %. Resolve ownership before applying this migration.',
       v_shop_id;
   END IF;
-END $$;
+END $;
+
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_constraint
+     WHERE conname = 'shops_business_id_fkey'
+       AND conrelid = 'shops'::regclass
+  ) THEN
+    ALTER TABLE shops
+      ADD CONSTRAINT shops_business_id_fkey
+      FOREIGN KEY (business_id)
+      REFERENCES businesses(id)
+      ON DELETE RESTRICT;
+  END IF;
+END $;
 
 CREATE TABLE IF NOT EXISTS business_users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
