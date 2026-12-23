@@ -658,6 +658,7 @@ app.post(
       for (const assignment of assignments) {
         const source = await client.query(
           `SELECT su.role, sa.status AS approval_status, sa.business_id,
+                  sa.requested_by, sa.reviewed_by, sa.reviewed_at,
                   bu.role AS business_role
            FROM shop_users su
            JOIN staff_account_approvals sa
@@ -696,41 +697,64 @@ app.post(
 
         validated.push({
           ...assignment,
-          approvalStatus: source.rows[0].approval_status
+          approvalStatus: source.rows[0].approval_status,
+          requestedBy: source.rows[0].requested_by,
+          reviewedBy: source.rows[0].reviewed_by,
+          reviewedAt: source.rows[0].reviewed_at
         });
       }
 
       for (const assignment of validated) {
-        const membership = await client.query(
-          `UPDATE shop_users
-           SET shop_id = $1
-           WHERE shop_id = $2 AND user_id = $3 AND role = 'staff'
-           RETURNING user_id`,
-          [assignment.toShopId, assignment.fromShopId, assignment.userId]
+        const sourceApproval = validated.find(item =>
+          item.userId === assignment.userId && item.fromShopId === assignment.fromShopId
         );
+        if (assignment.keepSourceAccess) {
+          await client.query(
+            `INSERT INTO shop_users (shop_id, user_id, role)
+             VALUES ($1, $2, 'staff')`,
+            [assignment.toShopId, assignment.userId]
+          );
+          await client.query(
+            `INSERT INTO staff_account_approvals
+              (shop_id, user_id, business_id, requested_by, status, reviewed_by, reviewed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [assignment.toShopId, assignment.userId, businessId,
+              sourceApproval.requestedBy, sourceApproval.approvalStatus,
+              sourceApproval.reviewedBy, sourceApproval.reviewedAt]
+          );
+        } else {
+          const membership = await client.query(
+            `UPDATE shop_users
+             SET shop_id = $1
+             WHERE shop_id = $2 AND user_id = $3 AND role = 'staff'
+             RETURNING user_id`,
+            [assignment.toShopId, assignment.fromShopId, assignment.userId]
+          );
 
-        if (!membership.rows.length) {
-          throw new Error("Staff membership changed while reassignment was in progress.");
-        }
+          if (!membership.rows.length) {
+            throw new Error("Staff membership changed while reassignment was in progress.");
+          }
 
-        const approval = await client.query(
-          `UPDATE staff_account_approvals
-           SET shop_id = $1, business_id = $4, updated_at = NOW()
-           WHERE shop_id = $2 AND user_id = $3
-           RETURNING status`,
-          [assignment.toShopId, assignment.fromShopId, assignment.userId, businessId]
-        );
+          const approval = await client.query(
+            `UPDATE staff_account_approvals
+             SET shop_id = $1, business_id = $4, updated_at = NOW()
+             WHERE shop_id = $2 AND user_id = $3
+             RETURNING status`,
+            [assignment.toShopId, assignment.fromShopId, assignment.userId, businessId]
+          );
 
-        if (!approval.rows.length) {
-          throw new Error("Staff approval record could not be moved.");
+          if (!approval.rows.length) {
+            throw new Error("Staff approval record could not be moved.");
+          }
         }
 
         await client.query(
           `INSERT INTO staff_branch_assignment_history
-            (business_id, user_id, from_shop_id, to_shop_id, moved_by, previous_approval_status)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
+            (business_id, user_id, from_shop_id, to_shop_id, moved_by,
+             previous_approval_status, keep_source_access)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
           [businessId, assignment.userId, assignment.fromShopId, assignment.toShopId,
-            req.user.userId, assignment.approvalStatus]
+            req.user.userId, assignment.approvalStatus, assignment.keepSourceAccess]
         );
       }
 
@@ -745,7 +769,8 @@ app.post(
           userId: item.userId,
           fromShopId: item.fromShopId,
           toShopId: item.toShopId,
-          approvalStatus: item.approvalStatus
+          approvalStatus: item.approvalStatus,
+          keepSourceAccess: item.keepSourceAccess
         }))
       });
     } catch (error) {
@@ -785,7 +810,7 @@ app.get(
         `SELECT h.id, h.user_id, u.email,
                 h.from_shop_id, source.name AS from_branch,
                 h.to_shop_id, destination.name AS to_branch,
-                h.previous_approval_status, h.moved_at
+                h.previous_approval_status, h.keep_source_access, h.moved_at
          FROM staff_branch_assignment_history h
          JOIN users u ON u.id = h.user_id
          JOIN shops source ON source.id = h.from_shop_id
