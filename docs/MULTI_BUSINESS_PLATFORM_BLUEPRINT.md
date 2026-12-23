@@ -152,7 +152,8 @@ No production database migration is authorised by this document alone.
 9. Update session response to return businesses and accessible branches; remove the hard-coded frontend `SHOP_ID` only after the API supports the new session model.
 10. Add branch switcher, invitations, feature settings and registration incrementally.
 11. Verify all existing Ambassadors records before and after migration.
-12. Roll out to a test business before opening public registration.
+12. Apply and verify the business-account migration on staging before enabling public registration.
+13. Roll out to a test business before opening public registration.
 
 Rollback must be documented for every migration. Never drop or rewrite historical shop data as part of the initial tenant conversion.
 
