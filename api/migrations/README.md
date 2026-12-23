@@ -140,3 +140,16 @@ Apply `005_auth_rate_limits.sql` only after migrations 001–004 have passed on 
 - Rate limiting fails closed with HTTP 503 if the shared store is unavailable; over-limit requests receive HTTP 429 and `Retry-After`.
 - Express trusts one proxy hop for client IP attribution; verify this matches the staging/Render ingress topology before deployment.
 - Expired counters older than 48 hours are cleaned opportunistically every 500 allowed requests per API process. This is request throttling, not email verification, account recovery, bot detection, or a full abuse-monitoring system.
+
+
+## Phase 12 — email verification and password recovery
+
+Apply `006_email_verification_and_recovery.sql` after migrations 001–005 on a restored staging database.
+
+- Existing users are backfilled as verified to preserve current access. New self-registered business owners are explicitly unverified until they use a single-use 24-hour email link.
+- Staff and legacy owner accounts created through existing owner-controlled flows inherit the verified default.
+- Password reset uses hashed, single-use tokens that expire after 30 minutes. Reset requests use generic responses to reduce account enumeration.
+- Successful password resets increment the user's auth token version, invalidating all existing JWT sessions.
+- Email delivery uses SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, and `PUBLIC_APP_URL` (HTTPS required outside localhost).
+- Add `RATE_LIMIT_SECRET` (recommended) or the existing `JWT_SECRET`; resend and recovery endpoints use the shared PostgreSQL rate limiter.
+- No SMTP credentials are stored in the repository. Without SMTP configuration, registration can create an unverified account but delivery fails; configure SMTP and use the resend-verification action.
