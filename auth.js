@@ -284,9 +284,12 @@
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Your session could not be verified.');
     const businesses = Array.isArray(data.businesses) ? data.businesses : [];
-    const shops = businesses.flatMap(business => (business.shops || []).map(shop => ({
-      ...shop, business_id: business.id, business_name: business.name
-    })));
+    const shops = [
+      ...businesses.flatMap(business => (business.shops || []).map(shop => ({
+        ...shop, business_id: business.id, business_name: business.name
+      }))),
+      ...(Array.isArray(data.unlinkedShops) ? data.unlinkedShops : [])
+    ];
     if (!shops.length) throw new Error('This account has no active shop or branch access.');
     const shop = shops.find(item => item.shop_id === preferredShopId) ||
       shops.find(item => item.shop_id === LEGACY_SHOP_ID) || shops[0];
@@ -602,6 +605,7 @@ async function restoreSession() {
     get shops() { return currentSession?.shops || []; },
     get businesses() { return currentSession?.businesses || []; },
     get shopName() { return currentSession?.shopName || null; },
+    get businessId() { return currentSession?.businessId || null; },
     switchShop,
 
     get authenticated() {
