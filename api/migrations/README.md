@@ -153,3 +153,8 @@ Apply `006_email_verification_and_recovery.sql` after migrations 001–005 on a 
 - Email delivery uses SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, and `PUBLIC_APP_URL` (HTTPS required outside localhost).
 - Add `RATE_LIMIT_SECRET` (recommended) or the existing `JWT_SECRET`; resend and recovery endpoints use the shared PostgreSQL rate limiter.
 - No SMTP credentials are stored in the repository. Without SMTP configuration, registration can create an unverified account but delivery fails; configure SMTP and use the resend-verification action.
+
+
+## Release migration order
+
+The current development branch contains seven ordered migrations: 001 business accounts, 002 branch management, 003 staff approval/trial billing, 004 staff assignment history, 005 auth rate limits, 006 email verification/recovery, and 007 subscription invoices/payment events. Apply 001–007 in order on a restored staging database. The API branch depends on the full chain; none have been applied to production.
