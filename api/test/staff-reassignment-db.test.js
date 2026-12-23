@@ -137,7 +137,7 @@ test("PostgreSQL staff reassignment integration", { skip: !enabled }, async t =>
       assert.equal(memberships.rows.length, 2);
       const approvals = await pool.query("SELECT shop_id,status,reviewed_by,reviewed_at FROM staff_account_approvals WHERE user_id=$1", [staffA]);
       assert.equal(approvals.rows.length, 2);
-      assert.ok(approvals.every(row => row.status === "approved" && row.reviewed_by === owner && row.reviewed_at));
+      assert.ok(approvals.rows.every(row => row.status === "approved" && row.reviewed_by === owner && row.reviewed_at));
       const history = await pool.query("SELECT keep_source_access FROM staff_branch_assignment_history WHERE user_id=$1", [staffA]);
       assert.equal(history.rows[0].keep_source_access, true);
     });
