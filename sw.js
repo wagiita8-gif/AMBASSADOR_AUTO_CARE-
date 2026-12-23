@@ -1,12 +1,13 @@
 'use strict';
 
-const CACHE_NAME = 'ambassadors-pos-v14';
+const CACHE_NAME = 'ambassadors-pos-v15';
 
 const APP_FILES = [
   './',
   './index.html',
   './styles.css',
   './auth.js',
+  './branch-management.js',
   './script.js',
   './transfers-ui.js',
   './analytics-ui.js'
