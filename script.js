@@ -999,9 +999,33 @@ document.addEventListener('pos:logout', () => {
   renderCart();
 });
 
-document.addEventListener('pos:shop-changed', () => {
+document.addEventListener('pos:shop-changed', async () => {
+  // A branch switch is a full workspace switch, not just a header update.
+  // Load that branch's isolated local data before refreshing its cloud records.
+  activateShopDatabase();
+  activateAccountCart();
   applyBusinessAccountSettings();
+  render();
   loadBusinessProfile();
+
+  const auth = getAuth();
+  if (auth && ['owner', 'manager'].includes(String(auth.role || '').toLowerCase())) {
+    loadStaff().catch(error => {
+      if ($('staffMessage')) $('staffMessage').textContent = error.message;
+    });
+  }
+
+  updateConnectionStatus();
+  await Promise.all([
+    loadCloudPurchases(),
+    loadCloudSupplierPayments(),
+    loadCloudProducts(),
+    loadCloudSales(),
+    loadCloudParties(),
+    loadCloudCustomerPayments(),
+    loadCloudExpenses()
+  ]);
+  startCloudSync();
 });
 
 document.addEventListener('pos:authenticated', async () => {
