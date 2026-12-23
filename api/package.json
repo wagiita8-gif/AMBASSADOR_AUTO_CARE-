@@ -1,20 +1,25 @@
-
 {
   "name": "ambassadors-auto-care-api",
   "version": "1.0.0",
   "description": "Ambassadors Auto Care POS backend",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "express": "^4.21.2",
     "cors": "^2.8.5",
     "pg": "^8.13.1",
-    "bcryptjs":"^2.4.3",
-    "jsonwebtoken":"^9.0.2"
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^6.10.1"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2"
   }
 }

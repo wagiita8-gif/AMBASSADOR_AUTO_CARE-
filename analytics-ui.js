@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  const API_BASE = 'https://ambassador-auto-care.onrender.com';
+  const API_BASE = window.POS_API_BASE || 'https://ambassador-auto-care.onrender.com';
 
   const $ = id => document.getElementById(id);
 

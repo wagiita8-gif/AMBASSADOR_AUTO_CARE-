@@ -167,4 +167,14 @@ Apply `007_subscription_invoices_and_payments.sql` after migrations 001–006 on
 - Billing access enforcement is opt-in. Set `BILLING_ENFORCEMENT_ENABLED=true` only after a real provider adapter, webhook secret, payment reconciliation and staging tests are in place. A business that has received a verified payment is also marked for future expiry enforcement.
 - **No payment provider is connected yet.** Invoice creation records what is due and can return `PAYMENT_INSTRUCTIONS_TEXT`, but it does not collect money. Provider selection and credentials are still required.
 
-Migration 007 has not been applied to staging or production.
+Migration 007 has been applied to the isolated staging database. The staging database contains synthetic fixtures and schema only; no production customer or transaction rows were copied. Production migrations 001–007 remain unapplied and require a verified backup, restore rehearsal, preflight, and explicit release sign-off.
+
+
+## Staging execution record — 2026-12-23
+
+- A separate Neon project (`AMBASSADOR_AUTO_CARE_STAGING`) was created for staging.
+- The staging database was initialized with synthetic platform fixtures and the existing POS table structures reconstructed from production schema metadata only. No production business, customer, sale, stock, or financial rows were copied.
+- Migrations 001–007 were applied in order and verified on staging.
+- A separate free Render API service was deployed from `platform/multi-business-foundation` and reached the live state.
+- This staging record is not evidence of a production backup restore, full functional acceptance, or production migration readiness.
+- Production API, production database, and production frontend remain on their prior release until the production backup/restore and migration gates are completed.

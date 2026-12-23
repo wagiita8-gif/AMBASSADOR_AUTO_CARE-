@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#16a34a">
-<title>Ambassadors Auto Care POS</title>
+<title>Auto Care POS</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div class="app">
 <aside class="sidebar">
- <div class="brand"><div class="mark">A</div><div><b>AMBASSADORS</b><small>AUTO CARE · POS</small></div></div>
+ <div class="brand"><div class="mark">A</div><div><b id="businessBrandName">AUTO CARE BUSINESS</b><small id="branchBrandName">BRANCH · POS</small></div></div>
  <div class="navlabel">WORKSPACE</div><nav class="nav" id="nav">
  <button class="active" data-page="home">▦ &nbsp; Dashboard</button><button data-page="products">▤ &nbsp; Products</button><button data-page="sales">🛒 &nbsp; Sales & Checkout</button><button data-page="inventory">◫ &nbsp; Inventory</button><button data-page="suppliers">♧ &nbsp; Suppliers</button><button data-page="purchases">＋ &nbsp; Purchases</button> <button data-page="transfers">⇄ &nbsp; Stock Transfers</button>    <button data-page="customers">♙ &nbsp; Customers</button>
   <div class="navlabel">MANAGEMENT</div>
@@ -19,7 +19,7 @@
 <button data-page="reports">▥ &nbsp; Reports</button>
 <button data-page="settings">⚙ &nbsp; Settings & Backup</button>
   
- </nav><div class="sidefoot"><b>Ambassadors Auto Care</b><div class="muted">Nakuru, Kenya · KSh</div><div class="muted" style="margin-top:7px">Local functional prototype</div></div>
+ </nav><div class="sidefoot"><b id="businessSideName">Auto Care Business</b><div class="muted" id="branchSideName">Branch workspace</div><div class="muted" style="margin-top:7px">Auto Care POS</div></div>
 </aside>
 <main class="main">
 <header class="top"><div class="muted" style="font-size:12px">Workspace / <b id="crumb" style="color:var(--ink)">Dashboard</b></div><button type="button" class="online" id="connection">
@@ -27,7 +27,7 @@
 </button></header>
 <div class="content">
 <section class="page active" id="page-home">
- <div class="welcome"><div><div class="eyebrow">AMBASSADORS AUTO CARE</div><h1>Shop overview 👋</h1><p>Your local records, updated as you use the app.</p></div><div class="muted" style="font-size:11px" id="today"></div></div>
+ <div class="welcome"><div><div class="eyebrow" id="businessEyebrow">AUTO CARE POS</div><h1>Shop overview 👋</h1><p>Your local records, updated as you use the app.</p></div><div class="muted" style="font-size:11px" id="today"></div></div>
  <div class="stats">
   <div class="card"><div class="statlabel">Today's sales</div><div class="statvalue" id="dashSales">KSh 0</div><div class="statfoot">Recorded transactions</div></div>
   <div class="card"><div class="statlabel">Transactions</div><div class="statvalue" id="dashCount">0</div><div class="statfoot">Sales today</div></div>
@@ -46,7 +46,7 @@
 <label class="notice" style="display:block;margin-top:9px">Payment method<select class="field" id="paymentMethod" style="width:100%;margin-top:5px"><option>Cash</option><option>M-Pesa</option><option>Card</option><option>Bank</option><option>Other</option></select></label>
 <label class="notice" style="display:block;margin-top:9px">Amount received (KSh)<input class="field" type="number" min="0" step=".01" id="amountPaid" placeholder="Defaults to full payment" style="width:100%;margin-top:5px"></label>
 <div class="totalrow"><span>Subtotal</span><b id="cartSubtotal">KSh 0</b></div><div class="totalrow"><span>Discount</span><b id="cartDiscount">KSh 0</b></div><div class="totalrow grand"><span>Total</span><b id="cartTotal">KSh 0</b></div><button class="btn primary" style="width:100%;margin-top:12px" id="completeSale">Complete sale</button><p class="notice">Local prototype only: no real payment is processed. Credit balances are recorded for follow-up.</p></div></div>
-<div class="card" style="margin-top:13px"><div class="panelhead"><h2>Sales history</h2><small>Saved on this device</small></div><div class="tablewrap"><table><thead><tr><th>RECEIPT</th><th>DATE</th><th>CUSTOMER</th><th>PRODUCT SOLD</th><th>PAYMENT</th><th>STATUS</th><th>TOTAL</th><th>ACTION</th></tr></thead><tbody id="salesRows"></tbody></table></div></div></section>
+<div class="card" style="margin-top:13px"><div class="panelhead"><h2>Sales history</h2><small>Saved for this branch</small></div><div class="sales-history-filters" role="group" aria-label="Filter sales history"><button type="button" class="sales-filter" data-sales-filter="today" aria-pressed="false">Today</button><button type="button" class="sales-filter" data-sales-filter="yesterday" aria-pressed="false">Yesterday</button><button type="button" class="sales-filter" data-sales-filter="week" aria-pressed="false">Week</button><button type="button" class="sales-filter" data-sales-filter="month" aria-pressed="false">Month</button><button type="button" class="sales-filter active" data-sales-filter="all" aria-pressed="true">All</button></div><div class="tablewrap"><table><thead><tr><th>RECEIPT</th><th>DATE</th><th>CUSTOMER</th><th>PRODUCT SOLD</th><th>PAYMENT</th><th>STATUS</th><th>TOTAL</th><th>ACTION</th></tr></thead><tbody id="salesRows"></tbody></table></div></div></section>
 <section class="page" id="page-inventory"><div class="pagehead"><div><h1>Inventory</h1><p class="intro">Review stock, reorder levels and make physical count adjustments.</p></div></div><div class="card tablewrap"><table><thead><tr><th>PRODUCT</th><th>SKU</th><th>ON HAND</th><th>REORDER LEVEL</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="inventoryRows"></tbody></table></div></section>
 <section class="page" id="page-suppliers"><div class="pagehead"><div><h1>Suppliers</h1><p class="intro">Supplier directory, product links and outstanding balances.</p></div><button class="btn primary" data-action="add-supplier">＋ Add supplier</button></div><div class="card tablewrap"><table><thead><tr><th>SUPPLIER</th><th>PHONE</th><th>EMAIL</th><th>OUTSTANDING</th><th>ACTION</th></tr></thead><tbody id="supplierRows"></tbody></table></div><div class="card" style="margin-top:13px"><div class="panelhead"><h2>Supplier payment history</h2></div><div class="tablewrap"><table><thead><tr><th>DATE</th><th>SUPPLIER</th><th>AMOUNT</th><th>METHOD</th><th>REFERENCE</th></tr></thead><tbody id="supplierPaymentRows"></tbody></table></div></div></section>
 <section class="page" id="page-purchases"><div class="pagehead"><div><h1>Purchases & Stock Receiving</h1><p class="intro">Record supplier invoices, stock received and payments due.</p></div><button class="btn primary" data-action="add-purchase">＋ Record purchase</button></div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="card"><div class="statlabel">Purchase value</div><div class="statvalue" id="purchaseTotal">KSh 0</div></div><div class="card"><div class="statlabel">Supplier balances</div><div class="statvalue" id="supplierDue">KSh 0</div></div></div><div class="card tablewrap"><table><thead><tr><th>DATE</th><th>INVOICE</th><th>SUPPLIER</th><th>ITEMS</th><th>TOTAL</th><th>PAID</th><th>BALANCE</th><th>ACTION</th></tr></thead><tbody id="purchaseRows"></tbody></table></div></section>
@@ -272,7 +272,68 @@
 
   <div class="notice" id="analyticsProfitNote"></div>
 </section>
-<section class="page" id="page-settings"><div class="pagehead"><div><h1>Settings & Backup</h1><p class="intro">Local prototype settings and data protection.</p></div></div><div class="card"><h2 style="font-size:14px;margin-top:0">Shop profile</h2><div class="formgrid" id="settingsFields"></div><div class="formactions"><button class="btn primary" id="saveSettings">Save settings</button></div></div><div class="card" style="margin-top:13px"><h2 style="font-size:14px;margin-top:0">Local data & backup</h2><p class="notice">Records are stored in this browser/device only. This prototype does not synchronize with the Angular backend or other phones. Export backups regularly.</p><div class="toolbar" style="margin-top:12px"><button class="btn secondary" id="exportBackup">Download JSON backup</button><label class="btn secondary" for="importBackup">Import JSON backup</label><input id="importBackup" type="file" accept="application/json" hidden><button class="btn secondary" id="restoreSample">Restore sample data</button><button class="btn danger" id="clearAll">Delete all local data</button></div><p class="notice">No real M-Pesa, card, bank, tax authority, cloud sync or user authentication connection is active.</p></div></section>
+<section class="page" id="page-settings"><div class="pagehead"><div><h1>Settings & Backup</h1><p class="intro">Local prototype settings and data protection.</p></div></div><div class="card" id="branchManagement" style="margin-bottom:13px" hidden>
+  <h2 style="font-size:14px;margin-top:0">Business & branches</h2>
+  <p class="notice">Connect an already opened, unlinked branch to this business. Invitation codes do not expire and can only be used once.</p>
+  <div id="branchManageCreate" hidden>
+    <button class="btn primary" id="createBranchInvite">＋ Create branch invitation</button>
+    <div id="branchInviteResult" class="notice" aria-live="polite" style="margin-top:10px"></div>
+    <div style="margin-top:12px"><h3 style="font-size:13px">Invitations</h3><div id="branchInviteList" class="notice">Loading invitations...</div></div>
+    <div class="formgrid" style="margin-top:12px">
+      <label>Invitation ID<input id="cancelInviteId" autocomplete="off" placeholder="Paste invitation ID"></label>
+      <label>Separate cancellation code<input id="cancelInviteCode" autocomplete="off" placeholder="Cancellation code"></label>
+    </div>
+    <button class="btn secondary" id="cancelBranchInvite" style="margin-top:8px">Cancel unused invitation</button>
+  </div>
+  <div id="branchManageRedeem" hidden style="margin-top:14px">
+    <h3 style="font-size:13px">Connect this branch</h3>
+    <p class="notice">Only an owner or manager of this currently unlinked branch can redeem the invitation.</p>
+    <label>Business invitation code<input id="redeemBranchCode" autocomplete="off" placeholder="Paste invitation code"></label>
+    <button class="btn primary" id="redeemBranchInvite" style="margin-top:8px">Connect branch to business</button>
+  </div>
+  <div id="branchManageRemove" hidden style="margin-top:14px">
+    <h3 style="font-size:13px">Archive a branch</h3>
+    <p class="notice">Archiving removes the branch from active switching. Its sales, stock and financial history remain preserved. A business must keep at least one active branch.</p>
+    <label>Branch to archive<select id="archiveBranchSelect"></select></label>
+    <button class="btn secondary" id="generateBranchRemovalCode" style="margin-top:8px">Generate separate removal code</button>
+    <div id="branchRemovalCodeResult" class="notice" aria-live="polite" style="margin-top:8px"></div>
+    <label>Confirm removal code<input id="confirmBranchRemovalCode" autocomplete="off" placeholder="Enter the generated code"></label>
+    <button class="btn danger" id="archiveBranchButton" style="margin-top:8px">Archive selected branch</button>
+  </div>
+  <div id="branchManagementMessage" class="notice" aria-live="polite" style="margin-top:10px"></div>
+</div>
+<div class="card" id="businessProfileCard" style="margin-bottom:13px" hidden>
+  <h2 style="font-size:14px;margin-top:0">Business identity & branding</h2>
+  <p class="notice">This profile belongs to the business account. Branch names and branch POS records remain separate.</p>
+  <div class="formgrid">
+    <label>Business name<input id="businessProfileName" maxlength="160" placeholder="Business display name"></label>
+    <label>Logo image URL<input id="businessProfileLogo" type="url" placeholder="https://..."></label>
+    <label>Contact phone<input id="businessProfilePhone" type="tel" placeholder="+254..."></label>
+    <label>Contact email<input id="businessProfileEmail" type="email" placeholder="contact@example.com"></label>
+    <label>Business location<input id="businessProfileLocation" placeholder="Town, area or address"></label>
+    <label>Brand colour<input id="businessProfileColour" type="color" value="#16a34a"></label>
+    <label class="wide">Receipt footer<input id="businessProfileReceipt" maxlength="240" placeholder="Thank you for shopping with us"></label>
+  </div>
+  <div class="formactions"><button class="btn primary" id="saveBusinessProfile">Save business profile</button></div>
+  <p class="notice" id="businessBillingInfo" aria-live="polite"></p>
+  <div class="toolbar" style="margin-top:10px"><button class="btn secondary" id="createSubscriptionInvoice" type="button" hidden>Create subscription invoice</button></div>
+  <div id="subscriptionInvoices" class="notice" aria-live="polite">Subscription details will appear here.</div>
+  <div class="feature-settings" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
+    <h3 style="font-size:13px;margin:0 0 5px">Optional POS features</h3>
+    <p class="notice">Owners and managers can enable or disable these modules for the whole business. Dashboard, products, sales and inventory remain core POS features.</p>
+    <div class="feature-toggle-grid">
+      <label><input type="checkbox" data-business-feature="suppliers" checked> Suppliers</label>
+      <label><input type="checkbox" data-business-feature="purchases" checked> Purchases & stock receiving</label>
+      <label><input type="checkbox" data-business-feature="transfers" checked> Stock transfers</label>
+      <label><input type="checkbox" data-business-feature="customers" checked> Customers & credit</label>
+      <label><input type="checkbox" data-business-feature="expenses" checked> Expenses</label>
+      <label><input type="checkbox" data-business-feature="cash" checked> Cash register</label>
+      <label><input type="checkbox" data-business-feature="reports" checked> Reports & analytics</label>
+    </div>
+  </div>
+  <p class="notice" id="businessProfileMessage" aria-live="polite"></p>
+</div>
+<div class="card"><h2 style="font-size:14px;margin-top:0">Shop profile</h2><div class="formgrid" id="settingsFields"></div><div class="formactions"><button class="btn primary" id="saveSettings">Save settings</button></div></div><div class="card" style="margin-top:13px"><h2 style="font-size:14px;margin-top:0">Local data & backup</h2><p class="notice">Records are stored in this browser/device only. This prototype does not synchronize with the Angular backend or other phones. Export backups regularly.</p><div class="toolbar" style="margin-top:12px"><select id="exportDataType" aria-label="Data to export"><option value="products">Products</option><option value="sales">Sales</option><option value="customers">Customers</option><option value="suppliers">Suppliers</option><option value="purchases">Purchases</option><option value="expenses">Expenses</option><option value="customerPayments">Customer payments</option><option value="supplierPayments">Supplier payments</option></select><button class="btn secondary" id="exportSelectedCsv">Export selected CSV</button><button class="btn secondary" id="exportBackup">Download JSON backup</button><label class="btn secondary" for="importBackup">Import JSON backup</label><input id="importBackup" type="file" accept="application/json" hidden><button class="btn secondary" id="restoreSample">Restore sample data</button><button class="btn danger" id="clearAll">Delete all local data</button></div><p class="notice">No real M-Pesa, card, bank, tax authority, cloud sync or user authentication connection is active.</p></div></section>
   <section class="page" id="page-staff">
   <div class="pagehead">
     <div>
@@ -286,19 +347,29 @@
     <div class="panelhead">
       <h2>Shop accounts</h2>
     </div>
+    <div id="staffOwnerTools" class="toolbar" hidden style="margin:10px 0">
+      <span class="muted">Select two staff members from different branches to swap their assignments.</span>
+      <button type="button" class="btn secondary" id="swapStaffBtn">Swap selected staff</button>
+    </div>
     <div id="staffMessage" class="notice">Loading accounts...</div>
     <div class="tablewrap">
       <table>
         <thead>
           <tr>
+            <th>BRANCH</th>
             <th>EMAIL</th>
             <th>ROLE</th>
             <th>STATUS</th>
+            <th>ACTION</th>
           </tr>
         </thead>
         <tbody id="staffRows"></tbody>
       </table>
     </div>
+    <section id="staffAssignmentHistoryPanel" hidden style="margin-top:18px">
+      <h3>Staff assignment history</h3>
+      <div id="staffAssignmentHistory" class="notice">Loading history...</div>
+    </section>
   </div>
 </section>   </div></main></div>
 
@@ -328,7 +399,9 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
+ <script src="config.js"></script>
  <script src="auth.js" defer></script>
+ <script src="branch-management.js" defer></script>
 <script src="script.js" defer></script>
  <script src="transfers-ui.js" defer></script>
  <script src="analytics-ui.js" defer></script>

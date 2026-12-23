@@ -1,8 +1,10 @@
 
 'use strict';
 
-const KEY = 'ambassadors_auto_care_pos_v2';
-const API_BASE = 'https://ambassador-auto-care.onrender.com';
+const LEGACY_KEY = 'ambassadors_auto_care_pos_v2';
+let KEY = LEGACY_KEY;
+const LEGACY_SHOP_ID = 'fe94ff4e-e3a8-4fb4-88a1-3a1fc0eef824';
+const API_BASE = window.POS_API_BASE || 'https://ambassador-auto-care.onrender.com';
 
 const seed = {
   products: [
@@ -35,12 +37,20 @@ function clone(x) {
 }
 
 function load() {
+  const base = KEY === LEGACY_KEY ? seed : {
+    ...seed,
+    products: [], suppliers: [], customers: [], sales: [], expenses: [],
+    purchases: [], supplierPayments: [], creditPayments: [],
+    cash: {open:false,opening:0,openedAt:null,movements:[]},
+    settings: {shopName:'Auto Care Shop',phone:'',address:'',receiptFooter:'Thank you for shopping with us.'}
+  };
+
   try {
     const x = JSON.parse(localStorage.getItem(KEY));
 
     if (x && Array.isArray(x.products) && Array.isArray(x.sales)) {
       return {
-        ...clone(seed),
+        ...clone(base),
         ...x,
         customers: x.customers || [],
         purchases: x.purchases || [],
@@ -53,7 +63,7 @@ function load() {
     }
   } catch (e) {}
 
-  return clone(seed);
+  return clone(base);
 }
 
 
@@ -193,7 +203,9 @@ let saleQueueSyncRunning = false;
 async function sendQueuedSale(record) {
   const auth = getAuth();
 
-  if (!auth || auth.shopId !== record.shopId || !navigator.onLine) {
+  if (!auth || auth.shopId !== record.shopId ||
+      (record.businessId && auth.businessId !== record.businessId) ||
+      !navigator.onLine) {
     return false;
   }
 
@@ -289,7 +301,8 @@ async function syncPendingSales() {
 
       const currentAuth = getAuth();
 
-      if (!currentAuth || currentAuth.shopId !== record.shopId) {
+      if (!currentAuth || currentAuth.shopId !== record.shopId ||
+          (record.businessId && currentAuth.businessId !== record.businessId)) {
         break;
       }
 
@@ -308,6 +321,18 @@ async function syncPendingSales() {
 
 
 let db = load();
+
+function activateShopDatabase() {
+  const shopId = window.POS_AUTH?.shopId;
+  if (!shopId) return;
+  const nextKey = shopId === LEGACY_SHOP_ID ? LEGACY_KEY : LEGACY_KEY + '_shop_' + shopId;
+  if (nextKey === KEY) return;
+  KEY = nextKey;
+  db = load();
+  loadSettings();
+  renderSaleCustomerOptions();
+}
+
 let cart = [];
 let activeSaleRequestId = null;
 
@@ -974,8 +999,41 @@ document.addEventListener('pos:logout', () => {
   renderCart();
 });
 
-document.addEventListener('pos:authenticated', async () => {
+document.addEventListener('pos:shop-changed', async () => {
+  // A branch switch is a full workspace switch, not just a header update.
+  // Load that branch's isolated local data before refreshing its cloud records.
+  activateShopDatabase();
   activateAccountCart();
+  applyBusinessAccountSettings();
+  render();
+  loadBusinessProfile();
+
+  const auth = getAuth();
+  if (auth && ['owner', 'manager'].includes(String(auth.role || '').toLowerCase())) {
+    loadStaff().catch(error => {
+      if ($('staffMessage')) $('staffMessage').textContent = error.message;
+    });
+  }
+
+  updateConnectionStatus();
+  await Promise.all([
+    loadCloudPurchases(),
+    loadCloudSupplierPayments(),
+    loadCloudProducts(),
+    loadCloudSales(),
+    loadCloudParties(),
+    loadCloudCustomerPayments(),
+    loadCloudExpenses()
+  ]);
+  startCloudSync();
+});
+
+document.addEventListener('pos:authenticated', async () => {
+  activateShopDatabase();
+  applyBusinessAccountSettings();
+  loadBusinessProfile();
+  activateAccountCart();
+  render();
     const role = String(getAuth()?.role || '').toLowerCase();
   const canManageStaff = ['owner', 'manager'].includes(role);
 
@@ -1011,44 +1069,508 @@ document.addEventListener('pos:authenticated', async () => {
 // STAFF MANAGEMENT
 // --------------------------------------------------
 
+const BUSINESS_FEATURE_PAGES = {
+  suppliers: 'suppliers',
+  purchases: 'purchases',
+  transfers: 'transfers',
+  customers: 'customers',
+  expenses: 'expenses',
+  cash: 'cash',
+  reports: 'reports'
+};
+
+function isBusinessFeatureEnabled(feature) {
+  const auth = getAuth();
+  if (window.POS_BUSINESS_FEATURES && window.POS_BUSINESS_FEATURES_BUSINESS_ID === auth?.businessId) {
+    return window.POS_BUSINESS_FEATURES[feature] !== false;
+  }
+  const business = auth?.businesses?.find(item => item.id === auth.businessId);
+  return !business?.featureSettings || business.featureSettings[feature] !== false;
+}
+
+function applyBusinessAccountSettings(profile = null) {
+  const auth = getAuth();
+  if (!auth) return;
+  const business = profile || auth.businesses?.find(item => item.id === auth.businessId) || null;
+  const brand = business?.brand_settings || business?.brandSettings || {};
+  const logoUrl = business?.logo_url || business?.logoUrl || '';
+  const colour = /^#[0-9a-f]{6}$/i.test(brand.primaryColor || '') ? brand.primaryColor : '';
+  const featureSettings = business?.feature_settings || business?.featureSettings || {};
+  window.POS_BUSINESS_FEATURES = featureSettings;
+  window.POS_BUSINESS_FEATURES_BUSINESS_ID = auth.businessId;
+  window.POS_BUSINESS_BRAND = {
+    name: business?.name || auth.businessName || 'Auto Care Business',
+    logoUrl,
+    primaryColor: colour,
+    receiptFooter: typeof brand.receiptFooter === 'string' ? brand.receiptFooter : '',
+    contactDetails: business?.contact_details || business?.contactDetails || {},
+    locationDetails: business?.location_details || business?.locationDetails || {}
+  };
+
+  const activeColour = colour || '#16a34a';
+  document.documentElement.style.setProperty('--g', activeColour);
+  document.documentElement.style.setProperty('--gd', activeColour);
+  document.documentElement.style.setProperty('--gs', `color-mix(in srgb, ${activeColour} 12%, white)`);
+
+  const mark = document.querySelector('.brand .mark');
+  if (mark) {
+    mark.replaceChildren();
+    if (logoUrl && /^https:\/\//i.test(logoUrl)) {
+      const image = document.createElement('img');
+      image.src = logoUrl;
+      image.alt = '';
+      image.style.cssText = 'width:100%;height:100%;object-fit:contain;border-radius:inherit';
+      image.onerror = () => {
+        mark.replaceChildren(document.createTextNode((business?.name || 'A').charAt(0).toUpperCase()));
+        mark.style.background = 'var(--g)';
+      };
+      mark.appendChild(image);
+      mark.style.background = 'transparent';
+    } else {
+      mark.textContent = (business?.name || 'A').charAt(0).toUpperCase();
+      mark.style.background = 'var(--g)';
+    }
+  }
+
+  Object.entries(BUSINESS_FEATURE_PAGES).forEach(([feature, page]) => {
+    const enabled = featureSettings[feature] !== false;
+    document.querySelectorAll(`[data-page="${page}"]`).forEach(item => { item.hidden = !enabled; });
+    const pageElement = document.getElementById(`page-${page}`);
+    if (pageElement) pageElement.hidden = !enabled;
+  });
+
+  const actionFeatures = {
+    'add-supplier': 'suppliers',
+    'add-purchase': 'purchases',
+    'add-customer': 'customers',
+    'add-expense': 'expenses'
+  };
+  document.querySelectorAll('[data-action]').forEach(item => {
+    const feature = actionFeatures[item.dataset.action];
+    if (feature) item.hidden = featureSettings[feature] === false;
+  });
+  document.querySelectorAll('[data-go]').forEach(item => {
+    const feature = Object.keys(BUSINESS_FEATURE_PAGES).find(key => BUSINESS_FEATURE_PAGES[key] === item.dataset.go);
+    if (feature) item.hidden = featureSettings[feature] === false;
+  });
+  const activePage = document.querySelector('.page.active');
+  const activeName = activePage?.id?.replace('page-', '');
+  if (activeName && BUSINESS_FEATURE_PAGES[activeName] && featureSettings[activeName] === false) {
+    go('home');
+  }
+}
+
+async function loadBusinessProfile() {
+  const auth = getAuth();
+  const card = $('businessProfileCard');
+  if (!card) return;
+  const canEdit = auth && auth.businessId && ['owner', 'manager'].includes(auth.role);
+  card.hidden = !canEdit;
+  if (!canEdit) return;
+  const message = $('businessProfileMessage');
+  message.textContent = 'Loading business profile...';
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/businesses/${auth.businessId}/profile`, {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load business profile.');
+    const business = data.business || {};
+    const contact = business.contact_details || {};
+    const location = business.location_details || {};
+    const brand = business.brand_settings || {};
+    $('businessProfileName').value = business.name || '';
+    $('businessProfileLogo').value = business.logo_url || '';
+    $('businessProfilePhone').value = contact.phone || '';
+    $('businessProfileEmail').value = contact.email || '';
+    $('businessProfileLocation').value = location.address || location.city || '';
+    $('businessProfileColour').value = /^#[0-9a-f]{6}$/i.test(brand.primaryColor || '') ? brand.primaryColor : '#16a34a';
+    $('businessProfileReceipt').value = brand.receiptFooter || '';
+    const features = business.feature_settings || {};
+    document.querySelectorAll('[data-business-feature]').forEach(input => {
+      const key = input.dataset.businessFeature;
+      input.checked = features[key] !== false;
+    });
+    applyBusinessAccountSettings(business);
+    const billingInfo = $('businessBillingInfo');
+    if (billingInfo) {
+      if (business.billing_exempt) {
+        billingInfo.textContent = 'Access: permanently free (founding Ambassadors business account).';
+      } else {
+        const sessionBusiness = (auth.businesses || []).find(item => item.id === auth.businessId);
+        const pricing = sessionBusiness?.branchPricing;
+        const monthlyEstimate = Number.isFinite(Number(pricing?.estimatedMonthlyTotalKes))
+          ? ` · estimated after-trial total: KSh ${Number(pricing.estimatedMonthlyTotalKes).toLocaleString()}/month for ${pricing.activeBranchCount} active branch(es)`
+          : ' · KSh 50 per branch/month; branches after the third are KSh 40 each';
+        const trialEnd = business.trial_ends_at
+          ? ` · trial ends ${new Date(business.trial_ends_at).toLocaleDateString()}`
+          : '';
+        billingInfo.textContent = `Access: ${business.billing_status || 'trial'}${trialEnd}${monthlyEstimate}.`;
+      }
+    }
+    message.textContent = `Business ID: ${business.id}. This ID stays the same if the business name changes.`;
+    await loadBusinessBilling();
+  } catch (error) {
+    message.textContent = error.message || 'Could not load business profile.';
+  }
+}
+
+
+async function loadBusinessBilling() {
+  const auth = getAuth();
+  const info = $('businessBillingInfo');
+  const invoiceList = $('subscriptionInvoices');
+  const createButton = $('createSubscriptionInvoice');
+  if (!auth?.businessId || !info || !invoiceList) return;
+  info.textContent = 'Loading subscription details...';
+  if (createButton) createButton.hidden = auth.role !== 'owner';
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/businesses/${encodeURIComponent(auth.businessId)}/billing`, {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load subscription details.');
+    const billing = data.billing || {};
+    const pricing = billing.pricing || {};
+    if (billing.exempt) {
+      info.textContent = 'Subscription: permanently exempt. This founding business account has no monthly branch charge.';
+      if (createButton) createButton.hidden = true;
+    } else {
+      const trial = billing.trialEndsAt ? ` · trial ends ${new Date(billing.trialEndsAt).toLocaleDateString()}` : '';
+      const paid = billing.paidThroughAt ? ` · paid through ${new Date(billing.paidThroughAt).toLocaleDateString()}` : '';
+      info.textContent = `Subscription: ${billing.status || 'trial'} · ${pricing.activeBranchCount || 0} active branch(es) · estimated KSh ${Number(pricing.estimatedMonthlyTotalKes || 0).toLocaleString('en-KE')}/month${trial}${paid}. Pricing: first 3 branches KSh 50 each; additional branches KSh 40 each.`;
+    }
+    invoiceList.replaceChildren();
+    const invoices = Array.isArray(billing.invoices) ? billing.invoices : [];
+    if (!invoices.length) {
+      invoiceList.textContent = 'No subscription invoices yet.';
+    } else {
+      invoices.forEach(invoice => {
+        const row = document.createElement('p');
+        row.style.cssText = 'margin:7px 0;padding:7px 0;border-top:1px solid var(--line)';
+        const amount = Number(invoice.amount_kes || 0).toLocaleString('en-KE');
+        row.textContent = `${invoice.invoice_reference} · KSh ${amount} · ${invoice.status} · ${new Date(invoice.period_start).toLocaleDateString()}–${new Date(invoice.period_end).toLocaleDateString()}`;
+        invoiceList.appendChild(row);
+      });
+    }
+  } catch (error) {
+    info.textContent = error.message || 'Could not load subscription details.';
+    invoiceList.textContent = 'Invoice history is unavailable.';
+  }
+}
+
+$('createSubscriptionInvoice')?.addEventListener('click', async () => {
+  const auth = getAuth();
+  const button = $('createSubscriptionInvoice');
+  if (!auth?.businessId || auth.role !== 'owner') {
+    toast('Only the business owner can create a subscription invoice.');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Creating invoice...';
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/businesses/${encodeURIComponent(auth.businessId)}/billing/invoices`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not create subscription invoice.');
+    toast(data.paymentStatus || data.message || 'Subscription invoice created.');
+    await loadBusinessBilling();
+  } catch (error) {
+    toast(error.message || 'Could not create subscription invoice.');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Create subscription invoice';
+  }
+});
+
+async function saveBusinessProfile() {
+  const auth = getAuth();
+  if (!auth?.businessId || !['owner', 'manager'].includes(auth.role)) {
+    toast('Only a business owner or manager can edit this profile.');
+    return;
+  }
+  const message = $('businessProfileMessage');
+  message.textContent = 'Saving business profile...';
+  const payload = {
+    name: $('businessProfileName').value.trim(),
+    logoUrl: $('businessProfileLogo').value.trim() || null,
+    contactDetails: {
+      phone: $('businessProfilePhone').value.trim(),
+      email: $('businessProfileEmail').value.trim()
+    },
+    locationDetails: { address: $('businessProfileLocation').value.trim() },
+    brandSettings: {
+      primaryColor: $('businessProfileColour').value,
+      receiptFooter: $('businessProfileReceipt').value.trim()
+    },
+    featureSettings: Object.fromEntries(
+      Array.from(document.querySelectorAll('[data-business-feature]')).map(input =>
+        [input.dataset.businessFeature, input.checked]
+      )
+    )
+  };
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/businesses/${auth.businessId}/profile`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not save business profile.');
+    message.textContent = 'Business profile saved. Branch names and branch records were not changed.';
+    applyBusinessAccountSettings(data.business);
+    document.dispatchEvent(new CustomEvent('pos:business-profile-updated', { detail: data.business }));
+  } catch (error) {
+    message.textContent = error.message || 'Could not save business profile.';
+  }
+}
+
+$('saveBusinessProfile')?.addEventListener('click', saveBusinessProfile);
+
 async function loadStaff() {
   const auth = getAuth();
-
   if (!auth || !['owner', 'manager'].includes(auth.role)) {
     throw new Error('You are not authorized to manage accounts.');
   }
 
   const message = $('staffMessage');
   const rows = $('staffRows');
+  const ownerTools = $('staffOwnerTools');
+  message.textContent = 'Loading branch accounts...';
 
-  message.textContent = 'Loading accounts...';
+  const businessShops = auth.role === 'owner'
+    ? (auth.shops || []).filter(shop => shop.business_id === auth.businessId)
+    : (auth.shops || []).filter(shop => shop.shop_id === auth.shopId);
+  const branches = businessShops.length ? businessShops : [{
+    shop_id: auth.shopId, shop_name: auth.shopName, business_id: auth.businessId
+  }];
+
+  const branchStaff = await Promise.all(branches.map(async shop => {
+    const response = await fetch(`${API_BASE}/api/shops/${encodeURIComponent(shop.shop_id)}/staff`, {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Could not load ${shop.shop_name} accounts.`);
+    return { shop, staff: data.staff || [] };
+  }));
+
+  const entries = branchStaff.flatMap(({ shop, staff }) => staff.map(user => ({
+    ...user, branchId: shop.shop_id, branchName: shop.shop_name
+  })));
+  const uniqueEntries = entries.filter((item, index) =>
+    entries.findIndex(other => other.id === item.id && other.branchId === item.branchId) === index
+  );
+  const assignmentsByUser = new Map();
+  uniqueEntries.filter(item => item.role === 'staff').forEach(item => {
+    if (!assignmentsByUser.has(item.id)) assignmentsByUser.set(item.id, new Set());
+    assignmentsByUser.get(item.id).add(item.branchId);
+  });
+
+  if (ownerTools) ownerTools.hidden = auth.role !== 'owner';
+  rows.innerHTML = uniqueEntries.map(user => {
+    const status = String(user.approval_status || 'approved').toLowerCase();
+    const statusLabel = status === 'pending' ? 'Awaiting owner approval'
+      : status === 'rejected' ? 'Rejected' : 'Active';
+    const actionParts = [];
+    if (status === 'pending' && auth.role === 'owner' && user.role === 'staff') {
+      actionParts.push(`<button class="mini" data-approve-staff="${esc(user.id)}" data-approve-shop="${esc(user.branchId)}">Approve</button>`);
+    }
+    if (auth.role === 'owner' && user.role === 'staff') {
+      const existing = assignmentsByUser.get(user.id) || new Set();
+      const destinations = branches.filter(shop =>
+        shop.shop_id !== user.branchId && !existing.has(shop.shop_id)
+      );
+      if (destinations.length) {
+        const options = destinations.map(shop =>
+          `<option value="${esc(shop.shop_id)}">${esc(shop.shop_name)}</option>`
+        ).join('');
+        actionParts.push(`
+          <select aria-label="Move ${esc(user.email)} to branch" data-move-destination="${esc(user.id)}" data-from-shop="${esc(user.branchId)}">
+            <option value="">Move to branch…</option>${options}
+          </select>
+          <label class="muted" style="display:inline-flex;align-items:center;gap:4px">
+            <input type="checkbox" data-keep-source="${esc(user.id)}" data-from-shop="${esc(user.branchId)}">
+            Keep source access
+          </label>
+          <button class="mini" data-move-staff="${esc(user.id)}" data-from-shop="${esc(user.branchId)}">Move</button>
+        `);
+      }
+    }
+    const swapChoice = auth.role === 'owner' && user.role === 'staff'
+      ? `<label><input type="checkbox" data-swap-staff data-user-id="${esc(user.id)}" data-shop-id="${esc(user.branchId)}" aria-label="Select ${esc(user.email)} for branch swap"></label>`
+      : '';
+    return `
+      <tr>
+        <td>${esc(user.branchName)}</td>
+        <td>${esc(user.email)}</td>
+        <td>${esc(String(user.role).toUpperCase())}</td>
+        <td><span class="pill ${status === 'pending' ? 'low' : status === 'rejected' ? 'red' : ''}">${statusLabel}</span></td>
+        <td>${swapChoice} ${actionParts.join(' ')}</td>
+      </tr>
+    `;
+  }).join('') || emptyRow(5, 'No accounts found.');
+
+  message.textContent = auth.role === 'owner'
+    ? `${uniqueEntries.length} account assignment(s) across ${branches.length} active branch(es).`
+    : `${uniqueEntries.length} account(s) in this branch.`;
+  if (auth.role === 'owner') await loadStaffAssignmentHistory();
+}
+
+async function loadStaffAssignmentHistory() {
+  const auth = getAuth();
+  const panel = $('staffAssignmentHistoryPanel');
+  const target = $('staffAssignmentHistory');
+  if (!panel || !target || auth?.role !== 'owner' || !auth.businessId) return;
+  panel.hidden = false;
+  target.textContent = 'Loading assignment history...';
+  try {
+    const response = await fetch(
+      `${API_BASE}/api/businesses/${encodeURIComponent(auth.businessId)}/staff/assignment-history`,
+      { headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' } }
+    );
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load assignment history.');
+    const history = data.history || [];
+    target.innerHTML = history.length ? `
+      <div class="tablewrap"><table>
+        <thead><tr><th>STAFF</th><th>FROM</th><th>TO</th><th>APPROVAL</th><th>SOURCE ACCESS</th><th>WHEN</th></tr></thead>
+        <tbody>${history.map(item => `
+          <tr>
+            <td>${esc(item.email)}</td>
+            <td>${esc(item.from_branch)}</td>
+            <td>${esc(item.to_branch)}</td>
+            <td>${esc(item.previous_approval_status)}</td>
+            <td>${item.keep_source_access ? 'Retained' : 'Revoked'}</td>
+            <td>${esc(new Date(item.moved_at).toLocaleString())}</td>
+          </tr>`).join('')}</tbody>
+      </table></div>` : 'No staff branch changes recorded yet.';
+  } catch (error) {
+    target.textContent = error.message || 'Could not load assignment history.';
+  }
+}
+
+
+async function submitStaffReassignment(assignments, confirmMessage) {
+  const auth = getAuth();
+  if (!auth || auth.role !== 'owner' || !auth.businessId) {
+    throw new Error('Only the business owner can move or swap staff.');
+  }
+  if (!confirm(confirmMessage)) return;
 
   const response = await fetch(
-    `${API_BASE}/api/shops/${auth.shopId}/staff`,
+    `${API_BASE}/api/businesses/${encodeURIComponent(auth.businessId)}/staff/reassign`,
     {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({ assignments })
+    }
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Staff reassignment failed.');
+  toast(data.message || 'Staff assignments updated.');
+  await loadStaff();
+}
+
+async function approveStaffAccount(userId, shopId) {
+  const auth = getAuth();
+  if (!auth || auth.role !== 'owner') {
+    toast('Only the business owner can approve staff access.');
+    return;
+  }
+  const response = await fetch(
+    `${API_BASE}/api/shops/${encodeURIComponent(shopId)}/staff/${encodeURIComponent(userId)}/approve`,
+    {
+      method: 'POST',
       headers: {
         Authorization: `Bearer ${auth.token}`,
         Accept: 'application/json'
       }
     }
   );
-
   const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.error || 'Could not load accounts.');
-  }
-
-  rows.innerHTML = (data.staff || []).map(user => `
-    <tr>
-      <td>${esc(user.email)}</td>
-      <td>${esc(user.role.toUpperCase())}</td>
-      <td><span class="pill">Active</span></td>
-    </tr>
-  `).join('') || emptyRow(3, 'No accounts found.');
-
-  message.textContent = `${data.staff.length} account(s) registered.`;
+  if (!response.ok) throw new Error(data.error || 'Staff approval failed.');
+  toast('Staff access approved.');
+  await loadStaff();
 }
+
+$('staffRows').addEventListener('click', async event => {
+  const approve = event.target.closest('[data-approve-staff]');
+  const move = event.target.closest('[data-move-staff]');
+  if (approve) {
+    approve.disabled = true;
+    try {
+      await approveStaffAccount(approve.dataset.approveStaff, approve.dataset.approveShop);
+    } catch (error) {
+      toast(error.message || 'Could not approve staff account.');
+      approve.disabled = false;
+    }
+    return;
+  }
+  if (move) {
+    const selector = $('staffRows').querySelector(
+      `[data-move-destination="${CSS.escape(move.dataset.moveStaff)}"][data-from-shop="${CSS.escape(move.dataset.fromShop)}"]`
+    );
+    const destination = selector?.value;
+    const keepSource = $('staffRows').querySelector(
+      `[data-keep-source="${CSS.escape(move.dataset.moveStaff)}"][data-from-shop="${CSS.escape(move.dataset.fromShop)}"]`
+    )?.checked || false;
+    if (!destination) {
+      toast('Choose a destination branch first.');
+      return;
+    }
+    move.disabled = true;
+    try {
+      await submitStaffReassignment([{
+        userId: move.dataset.moveStaff,
+        fromShopId: move.dataset.fromShop,
+        toShopId: destination,
+        keepSourceAccess: keepSource
+      }], keepSource
+        ? 'Assign this staff member to the destination branch and retain their source-branch access?'
+        : 'Move this staff member to the selected branch and revoke source-branch access?');
+    } catch (error) {
+      toast(error.message || 'Could not move staff member.');
+      move.disabled = false;
+    }
+  }
+});
+
+$('swapStaffBtn')?.addEventListener('click', async () => {
+  const selected = [...$('staffRows').querySelectorAll('[data-swap-staff]:checked')];
+  if (selected.length !== 2) {
+    toast('Select exactly two staff members to swap.');
+    return;
+  }
+  const [first, second] = selected;
+  if (first.dataset.userId === second.dataset.userId ||
+      first.dataset.shopId === second.dataset.shopId) {
+    toast('Choose two different staff members from two different branches.');
+    return;
+  }
+  try {
+    await submitStaffReassignment([
+      { userId: first.dataset.userId, fromShopId: first.dataset.shopId, toShopId: second.dataset.shopId, keepSourceAccess: false },
+      { userId: second.dataset.userId, fromShopId: second.dataset.shopId, toShopId: first.dataset.shopId, keepSourceAccess: false }
+    ], 'Swap these two staff members between their branches? Both changes will happen together.');
+  } catch (error) {
+    toast(error.message || 'Could not swap staff assignments.');
+  }
+});
 
 async function createStaffAccount() {
   const auth = getAuth();
@@ -1058,14 +1580,10 @@ async function createStaffAccount() {
     return;
   }
 
-  const roleOptions = auth.role === 'owner'
-    ? [
-        {value: 'staff', label: 'Staff'},
-        {value: 'manager', label: 'Manager'}
-      ]
-    : [
-        {value: 'staff', label: 'Staff'}
-      ];
+  const roleOptions = [
+    {value: 'staff', label: 'Staff'},
+    {value: 'manager', label: 'Manager'}
+  ];
 
   openModal('Create shop account', [
     {
@@ -1116,7 +1634,9 @@ async function createStaffAccount() {
       throw new Error(data.error || 'Account creation failed.');
     }
 
-    toast('Account created successfully.');
+    toast(data.status === 'pending'
+      ? 'Account created. Waiting for owner approval.'
+      : 'Account created successfully.');
     await loadStaff();
   });
 }
@@ -1126,6 +1646,12 @@ $('addStaffBtn').addEventListener('click', createStaffAccount);
 
 function go(p) {
   const role = String(getAuth()?.role || '').toLowerCase();
+
+  const feature = Object.keys(BUSINESS_FEATURE_PAGES).find(key => BUSINESS_FEATURE_PAGES[key] === p);
+  if (feature && !isBusinessFeatureEnabled(feature)) {
+    toast('This feature is currently disabled for this business.');
+    return;
+  }
 
   if (
     ['staff', 'reports'].includes(p) &&
@@ -2610,6 +3136,7 @@ items: cart.map(item => ({
   const record = {
     requestId,
     shopId: auth.shopId,
+    businessId: auth.businessId || null,
     type: 'sale',
     payload,
     status: 'pending',
@@ -3357,11 +3884,23 @@ async function editSale(id) {
   ).join('\n');
 
   const settings = db.settings;
+  const businessBrand = window.POS_BUSINESS_BRAND || {};
+  const businessContact = businessBrand.contactDetails || {};
+  const businessLocation = businessBrand.locationDetails || {};
+  const auth = getAuth();
+  const receiptName = businessBrand.name || settings.shopName;
+  const receiptBranch = auth?.shopName || '';
+  const receiptAddress = businessLocation.address || businessLocation.city || settings.address || '';
+  const receiptPhone = businessContact.phone || settings.phone || '';
+  const receiptEmail = businessContact.email || '';
 
   const receipt = `
-${settings.shopName}
-${settings.address || ''}
-${settings.phone || ''}
+${receiptName}
+${receiptBranch && receiptBranch !== receiptName ? receiptBranch : ''}
+${receiptAddress}
+${receiptPhone}
+${receiptEmail}
+
 --------------------------------
 Receipt: ${s.receipt}
 Date: ${new Date(s.date).toLocaleString()}
@@ -3376,9 +3915,13 @@ Paid (${s.payment}): ${money(s.paid)}
 Balance: ${money(s.balance)}
 ${s.balance > 0 ? 'CREDIT SALE — PLEASE PAY BALANCE' : ''}
 --------------------------------
-${settings.receiptFooter || 'Thank you.'}
+${window.POS_BUSINESS_BRAND?.receiptFooter || settings.receiptFooter || 'Thank you.'}
 DEMO RECEIPT — NOT A TAX INVOICE
 `;
+
+  const receiptLogo = businessBrand.logoUrl && /^https:\/\//i.test(businessBrand.logoUrl)
+    ? `<img src="${esc(businessBrand.logoUrl)}" alt="" style="max-width:150px;max-height:80px;object-fit:contain;margin:0 auto 12px;display:block">`
+    : '';
 
   const w = window.open('', '_blank', 'width=420,height=650');
 
@@ -3404,7 +3947,8 @@ DEMO RECEIPT — NOT A TAX INVOICE
         </style>
       </head>
       <body>
-        ${esc(receipt)}
+        ${receiptLogo}
+        <pre style="font:inherit;white-space:pre-wrap;margin:0">${esc(receipt)}</pre>
         <p><button onclick="window.print()">Print receipt</button></p>
       </body>
     </html>
@@ -3896,13 +4440,36 @@ function render() {
     x => x.status !== 'voided'
   ).length;
 
+  const salesFilter = window.POS_SALES_HISTORY_FILTER || 'all';
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const yesterdayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const weekStart = new Date(todayStart);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const filteredSales = db.sales.filter(sale => {
+    const saleDate = new Date(sale.date);
+    if (Number.isNaN(saleDate.getTime())) return false;
+    if (salesFilter === 'today') return saleDate >= todayStart && saleDate < tomorrowStart;
+    if (salesFilter === 'yesterday') return saleDate >= yesterdayStart && saleDate < todayStart;
+    if (salesFilter === 'week') return saleDate >= weekStart && saleDate < tomorrowStart;
+    if (salesFilter === 'month') return saleDate >= monthStart && saleDate < tomorrowStart;
+    return true;
+  });
+  document.querySelectorAll('[data-sales-filter]').forEach(button => {
+    const active = button.dataset.salesFilter === salesFilter;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+
   const canEditSales = ["owner", "manager"].includes(
   String(getAuth()?.role || "").toLowerCase()
 );
 
-$('salesRows').innerHTML = db.sales
+$('salesRows').innerHTML = filteredSales
   .slice()
-  .reverse()
+  .sort((a, b) => new Date(b.date) - new Date(a.date))
   .map(s => `
     <tr>
         <td>
@@ -4326,6 +4893,31 @@ if (exportCsvButton) exportCsvButton.onclick = () => {
   toast('Sales CSV exported.');
 };
 
+
+const exportDataButton = $('exportSelectedCsv');
+if (exportDataButton) exportDataButton.onclick = () => {
+  const kind = $('exportDataType')?.value || 'products';
+  const datasets = {
+    products: { filename:'products', columns:['ID','Name','SKU','Barcode','Category','Cost','Price','Stock','Reorder level'], rows:db.products.map(x=>[x.id,x.name,x.sku,x.barcode,x.category,x.cost,x.price,x.stock,x.reorder]) },
+    sales: { filename:'sales', columns:['Receipt','Date','Customer','Payment','Status','Subtotal','Discount','Total','Paid','Balance','Items'], rows:db.sales.map(x=>[x.receipt,x.date,x.customerName,x.payment,x.status,x.subtotal,x.discount,x.total,x.paid,x.balance,(x.items||[]).map(i=>i.name+' x'+i.qty).join('; ')]) },
+    customers: { filename:'customers', columns:['ID','Name','Phone','Email','Balance'], rows:db.customers.map(x=>[x.id,x.name,x.phone,x.email,x.balance]) },
+    suppliers: { filename:'suppliers', columns:['ID','Name','Phone','Email'], rows:db.suppliers.map(x=>[x.id,x.name,x.phone,x.email]) },
+    purchases: { filename:'purchases', columns:['ID','Date','Supplier','Total','Status'], rows:db.purchases.map(x=>[x.id,x.date,x.supplierName||x.supplier||'',x.total,x.status]) },
+    expenses: { filename:'expenses', columns:['ID','Date','Type','Category','Description','Amount','Method','Status'], rows:db.expenses.map(x=>[x.id,x.date,x.type,x.category,x.description,x.amount,x.method,x.status]) },
+    customerPayments: { filename:'customer-payments', columns:['ID','Date','Customer ID','Amount','Method','Reference','Notes'], rows:db.creditPayments.map(x=>[x.id,x.date,x.customerId,x.amount,x.method,x.reference,x.notes]) },
+    supplierPayments: { filename:'supplier-payments', columns:['ID','Date','Supplier','Amount','Method','Reference','Notes'], rows:db.supplierPayments.map(x=>[x.id,x.date,x.supplierName,x.amount,x.method,x.reference,x.notes]) }
+  };
+  const dataset = datasets[kind];
+  if (!dataset) return toast('Choose a valid export type.');
+  const csv = [dataset.columns, ...dataset.rows].map(row =>
+    row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')
+  ).join('\n');
+  const branch = String(getAuth()?.branchName || getAuth()?.shopName || 'branch')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  download('pos-' + branch + '-' + dataset.filename + '.csv', '\ufeff' + csv, 'text/csv;charset=utf-8');
+  toast(dataset.filename + ' CSV exported.');
+};
+
 $('exportBackup').onclick = () =>
   download(
     'ambassadors-auto-care-backup.json',
@@ -4581,6 +5173,15 @@ if (connectionIndicator) {
 
 window.addEventListener('online',updateConnectionStatus);
 window.addEventListener('offline',updateConnectionStatus);
+
+// Sales history date-range controls.
+window.POS_SALES_HISTORY_FILTER = window.POS_SALES_HISTORY_FILTER || 'all';
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-sales-filter]');
+  if (!button) return;
+  window.POS_SALES_HISTORY_FILTER = button.dataset.salesFilter;
+  render();
+});
 
 // --------------------------------------------------
 // INITIALIZE
