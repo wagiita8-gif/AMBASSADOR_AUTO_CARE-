@@ -7,10 +7,10 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-module.exports = function createBusinessRouter({ pool, authenticateToken, createToken }) {
+module.exports = function createBusinessRouter({ pool, authenticateToken, createToken, registerIpLimit, registerAccountLimit }) {
   const router = express.Router();
 
-  router.post("/register", async (req, res) => {
+  router.post("/register", registerIpLimit, registerAccountLimit, async (req, res) => {
     let client;
     let transactionStarted = false;
     try {
