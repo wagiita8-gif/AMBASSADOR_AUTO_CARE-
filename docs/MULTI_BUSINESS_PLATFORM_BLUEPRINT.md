@@ -215,3 +215,14 @@ This file records the product and technical direction agreed in conversation. It
 - Businesses with identical display names remain distinct because business IDs, memberships, branches, subscriptions and records are keyed by unique business UUIDs. Names and slugs are labels, never tenant identity.
 - Monthly price is deliberately not hard-coded yet: KSh 50 versus KSh 70 remains undecided. The migration has an optional price field but does not collect payments or enforce post-trial lockout. Those require a confirmed price and payment method.
 - Migration `003_staff_approval_and_trials.sql` depends on migrations 001 and 002. It has not been run against any database.
+
+
+## Phase 5 commercial and account-authorisation decisions
+
+- Business names are display labels only. The immutable business UUID is the account identity and tenant boundary; duplicate business names are allowed and never merge accounts.
+- The owner remains responsible for authorising staff access. A manager may create a staff account, but it remains pending until the business owner approves it. An owner-created staff account is approved immediately. Managers cannot create owner accounts.
+- New businesses receive a 14-day trial window.
+- After the trial, the intended model is a monthly subscription. The price is not final: KSh 50 and KSh 70 remain candidates. The database accepts either price but leaves it unset until the decision is confirmed.
+- The original Ambassadors business is permanently exempt. Exemption is attached to its immutable business ID, resolved from the existing Ambassadors shop UUID during migration—not to the text of the business name. Every branch linked to that business shares the exemption.
+- The current Phase 5 billing work is foundational only: trial dates and billing state are stored, but payment collection, reminders, subscription enforcement and automated renewals are not implemented.
+- Business profile API supports editing the business display name, logo URL, brand settings, contact details and location details. The business UUID and slug remain unchanged when the display name changes.
