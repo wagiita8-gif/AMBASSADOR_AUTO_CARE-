@@ -272,7 +272,37 @@
 
   <div class="notice" id="analyticsProfitNote"></div>
 </section>
-<section class="page" id="page-settings"><div class="pagehead"><div><h1>Settings & Backup</h1><p class="intro">Local prototype settings and data protection.</p></div></div><div class="card"><h2 style="font-size:14px;margin-top:0">Shop profile</h2><div class="formgrid" id="settingsFields"></div><div class="formactions"><button class="btn primary" id="saveSettings">Save settings</button></div></div><div class="card" style="margin-top:13px"><h2 style="font-size:14px;margin-top:0">Local data & backup</h2><p class="notice">Records are stored in this browser/device only. This prototype does not synchronize with the Angular backend or other phones. Export backups regularly.</p><div class="toolbar" style="margin-top:12px"><button class="btn secondary" id="exportBackup">Download JSON backup</button><label class="btn secondary" for="importBackup">Import JSON backup</label><input id="importBackup" type="file" accept="application/json" hidden><button class="btn secondary" id="restoreSample">Restore sample data</button><button class="btn danger" id="clearAll">Delete all local data</button></div><p class="notice">No real M-Pesa, card, bank, tax authority, cloud sync or user authentication connection is active.</p></div></section>
+<section class="page" id="page-settings"><div class="pagehead"><div><h1>Settings & Backup</h1><p class="intro">Local prototype settings and data protection.</p></div></div><div class="card" id="branchManagement" style="margin-bottom:13px" hidden>
+  <h2 style="font-size:14px;margin-top:0">Business & branches</h2>
+  <p class="notice">Connect an already opened, unlinked branch to this business. Invitation codes do not expire and can only be used once.</p>
+  <div id="branchManageCreate" hidden>
+    <button class="btn primary" id="createBranchInvite">＋ Create branch invitation</button>
+    <div id="branchInviteResult" class="notice" aria-live="polite" style="margin-top:10px"></div>
+    <div style="margin-top:12px"><h3 style="font-size:13px">Invitations</h3><div id="branchInviteList" class="notice">Loading invitations...</div></div>
+    <div class="formgrid" style="margin-top:12px">
+      <label>Invitation ID<input id="cancelInviteId" autocomplete="off" placeholder="Paste invitation ID"></label>
+      <label>Separate cancellation code<input id="cancelInviteCode" autocomplete="off" placeholder="Cancellation code"></label>
+    </div>
+    <button class="btn secondary" id="cancelBranchInvite" style="margin-top:8px">Cancel unused invitation</button>
+  </div>
+  <div id="branchManageRedeem" hidden style="margin-top:14px">
+    <h3 style="font-size:13px">Connect this branch</h3>
+    <p class="notice">Only an owner or manager of this currently unlinked branch can redeem the invitation.</p>
+    <label>Business invitation code<input id="redeemBranchCode" autocomplete="off" placeholder="Paste invitation code"></label>
+    <button class="btn primary" id="redeemBranchInvite" style="margin-top:8px">Connect branch to business</button>
+  </div>
+  <div id="branchManageRemove" hidden style="margin-top:14px">
+    <h3 style="font-size:13px">Archive a branch</h3>
+    <p class="notice">Archiving removes the branch from active switching. Its sales, stock and financial history remain preserved. A business must keep at least one active branch.</p>
+    <label>Branch to archive<select id="archiveBranchSelect"></select></label>
+    <button class="btn secondary" id="generateBranchRemovalCode" style="margin-top:8px">Generate separate removal code</button>
+    <div id="branchRemovalCodeResult" class="notice" aria-live="polite" style="margin-top:8px"></div>
+    <label>Confirm removal code<input id="confirmBranchRemovalCode" autocomplete="off" placeholder="Enter the generated code"></label>
+    <button class="btn danger" id="archiveBranchButton" style="margin-top:8px">Archive selected branch</button>
+  </div>
+  <div id="branchManagementMessage" class="notice" aria-live="polite" style="margin-top:10px"></div>
+</div>
+<div class="card"><h2 style="font-size:14px;margin-top:0">Shop profile</h2><div class="formgrid" id="settingsFields"></div><div class="formactions"><button class="btn primary" id="saveSettings">Save settings</button></div></div><div class="card" style="margin-top:13px"><h2 style="font-size:14px;margin-top:0">Local data & backup</h2><p class="notice">Records are stored in this browser/device only. This prototype does not synchronize with the Angular backend or other phones. Export backups regularly.</p><div class="toolbar" style="margin-top:12px"><button class="btn secondary" id="exportBackup">Download JSON backup</button><label class="btn secondary" for="importBackup">Import JSON backup</label><input id="importBackup" type="file" accept="application/json" hidden><button class="btn secondary" id="restoreSample">Restore sample data</button><button class="btn danger" id="clearAll">Delete all local data</button></div><p class="notice">No real M-Pesa, card, bank, tax authority, cloud sync or user authentication connection is active.</p></div></section>
   <section class="page" id="page-staff">
   <div class="pagehead">
     <div>
@@ -329,6 +359,7 @@ if ('serviceWorker' in navigator) {
 }
 </script>
  <script src="auth.js" defer></script>
+ <script src="branch-management.js" defer></script>
 <script src="script.js" defer></script>
  <script src="transfers-ui.js" defer></script>
  <script src="analytics-ui.js" defer></script>
