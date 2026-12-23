@@ -334,6 +334,81 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
     } finally { if (client) client.release(); }
   });
 
+  router.get("/businesses/:businessId/profile", authenticateToken, async (req, res) => {
+    try {
+      const role = await getBusinessRole(req.params.businessId, req.user.userId);
+      if (!role) return res.status(403).json({ error: "You do not belong to this business." });
+      const result = await pool.query(
+        `SELECT id, name, slug, logo_url, brand_settings, contact_details,
+                location_details, feature_settings, billing_status,
+                billing_exempt, trial_started_at, trial_ends_at,
+                monthly_price_kes
+         FROM businesses WHERE id = $1 AND status = 'active'`,
+        [req.params.businessId]
+      );
+      if (!result.rows.length) return res.status(404).json({ error: "Business not found." });
+      return res.json({ business: result.rows[0], role });
+    } catch (error) {
+      console.error("Business profile load failed:", error.message);
+      return res.status(500).json({ error: "Unable to load business profile." });
+    }
+  });
+
+  router.patch("/businesses/:businessId/profile", authenticateToken, async (req, res) => {
+    try {
+      const role = await getBusinessRole(req.params.businessId, req.user.userId);
+      if (!role || !["owner", "manager"].includes(role)) {
+        return res.status(403).json({ error: "Only this business's owner or manager can edit its profile." });
+      }
+      const body = req.body || {};
+      const name = typeof body.name === "string" ? body.name.trim() : null;
+      if (name !== null && (name.length < 2 || name.length > 160)) {
+        return res.status(400).json({ error: "Business name must be between 2 and 160 characters." });
+      }
+      const logoUrl = body.logoUrl === undefined ? undefined : body.logoUrl;
+      if (logoUrl !== undefined && logoUrl !== null &&
+          (typeof logoUrl !== "string" || logoUrl.length > 2048 ||
+           !/^https:\/\//i.test(logoUrl))) {
+        return res.status(400).json({ error: "Logo must be a valid HTTPS image URL." });
+      }
+      const jsonFields = [
+        ["brandSettings", "brand_settings"],
+        ["contactDetails", "contact_details"],
+        ["locationDetails", "location_details"]
+      ];
+      const updates = [];
+      const values = [];
+      if (name !== null) { values.push(name); updates.push(`name = ${values.length}`); }
+      if (logoUrl !== undefined) { values.push(logoUrl); updates.push(`logo_url = ${values.length}`); }
+      for (const [inputKey, column] of jsonFields) {
+        if (body[inputKey] !== undefined) {
+          const value = body[inputKey];
+          if (!value || typeof value !== "object" || Array.isArray(value)) {
+            return res.status(400).json({ error: `${inputKey} must be an object.` });
+          }
+          const encoded = JSON.stringify(value);
+          if (encoded.length > 12000) return res.status(400).json({ error: `${inputKey} is too large.` });
+          values.push(encoded);
+          updates.push(`${column} = ${values.length}::jsonb`);
+        }
+      }
+      if (!updates.length) return res.status(400).json({ error: "No supported profile changes were supplied." });
+      updates.push("updated_at = NOW()");
+      values.push(req.params.businessId);
+      const result = await pool.query(
+        `UPDATE businesses SET ${updates.join(", ")}
+         WHERE id = ${values.length} AND status = 'active'
+         RETURNING id, name, slug, logo_url, brand_settings, contact_details, location_details`,
+        values
+      );
+      if (!result.rows.length) return res.status(404).json({ error: "Business not found." });
+      return res.json({ message: "Business profile updated.", business: result.rows[0] });
+    } catch (error) {
+      console.error("Business profile update failed:", error.message);
+      return res.status(500).json({ error: "Unable to update business profile." });
+    }
+  });
+
   router.get("/platform-session", authenticateToken, async (req, res) => {
     try {
       const result = await pool.query(
@@ -342,6 +417,11 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
            b.name AS business_name,
            b.slug AS business_slug,
            b.status AS business_status,
+           b.billing_status,
+           b.billing_exempt,
+           b.trial_started_at,
+           b.trial_ends_at,
+           b.monthly_price_kes,
            COALESCE(bu.role, su.role) AS access_role,
            s.id AS shop_id,
            s.name AS shop_name
@@ -368,7 +448,13 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
           continue;
         }
         if (!businessesById.has(row.business_id)) {
-          businessesById.set(row.business_id, { id: row.business_id, name: row.business_name, slug: row.business_slug, status: row.business_status, role: row.access_role, shops: [] });
+          businessesById.set(row.business_id, {
+            id: row.business_id, name: row.business_name, slug: row.business_slug,
+            status: row.business_status, role: row.access_role,
+            billingStatus: row.billing_status, billingExempt: row.billing_exempt,
+            trialStartedAt: row.trial_started_at, trialEndsAt: row.trial_ends_at,
+            monthlyPriceKes: row.monthly_price_kes, shops: []
+          });
         }
         businessesById.get(row.business_id).shops.push({ shop_id: row.shop_id, shop_name: row.shop_name, role: row.access_role });
       }
