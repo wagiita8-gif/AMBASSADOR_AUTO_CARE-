@@ -138,8 +138,17 @@ module.exports = function createBillingRouter({ pool, authenticateToken }) {
         [provider,eventId,invoice.id,payloadHash,amountKes]
       );
       if (!event.rows.length) {
+        const prior = await client.query("SELECT payload_hash FROM business_payment_events WHERE provider=$1 AND provider_event_id=$2", [provider,eventId]);
+        if (!prior.rows.length || prior.rows[0].payload_hash !== payloadHash) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "Payment event identifier was reused with different content." });
+        }
         await client.query("COMMIT");
         return res.json({ received: true, duplicate: true });
+      }
+      if (!["pending", "paid"].includes(invoice.status)) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "This invoice is no longer payable." });
       }
       if (invoice.status !== "paid") {
         await client.query(
@@ -147,7 +156,7 @@ module.exports = function createBillingRouter({ pool, authenticateToken }) {
           [provider,providerReference,invoice.id]
         );
         await client.query(
-          "UPDATE businesses SET billing_status='active',paid_through_at=GREATEST(COALESCE(paid_through_at,$2::date),$2::date) WHERE id=$1",
+          "UPDATE businesses SET billing_status='active',billing_enforcement_enabled=TRUE,paid_through_at=GREATEST(COALESCE(paid_through_at,$2::date),$2::date) WHERE id=$1",
           [invoice.business_id,invoice.period_end]
         );
       }
