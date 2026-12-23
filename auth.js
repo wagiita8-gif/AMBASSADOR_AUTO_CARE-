@@ -197,7 +197,15 @@
         ></div>
       </form>
 
+      <button class="auth-switch" id="authForgotPassword" type="button">Forgot password?</button>
+      <button class="auth-switch" id="authResendVerification" type="button">Resend verification email</button>
       <button class="auth-switch" id="showRegister" type="button">Create a business account</button>
+      <form id="authResetForm" hidden>
+        <h2>Choose a new password</h2>
+        <label>New password<input id="authResetPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
+        <label>Confirm new password<input id="authResetConfirm" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
+        <button class="auth-submit" type="submit">Update password</button>
+      </form>
 
       <form id="authRegisterForm" hidden>
         <h1 style="margin-top:8px">Create your business</h1>
@@ -246,6 +254,73 @@
   const registerSubmit = document.getElementById('registerSubmit');
   const showRegister = document.getElementById('showRegister');
   const showLogin = document.getElementById('showLogin');
+  const forgotPasswordButton = document.getElementById('authForgotPassword');
+  const resendVerificationButton = document.getElementById('authResendVerification');
+  const resetForm = document.getElementById('authResetForm');
+  let resetToken = new URLSearchParams(window.location.search).get('resetToken');
+  const verificationToken = new URLSearchParams(window.location.search).get('verifyToken');
+
+  async function authAction(path, body) {
+    const response = await fetch(API_BASE + '/api/auth/' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Request failed.');
+    return data;
+  }
+
+  forgotPasswordButton.addEventListener('click', async () => {
+    const email = emailInput.value.trim() || window.prompt('Enter the email address on your account:');
+    if (!email) return;
+    try {
+      const data = await authAction('forgot-password', { email });
+      setMessage(data.message || 'If an account exists, reset instructions will be sent.');
+    } catch (error) { setMessage(error.message); }
+  });
+
+  resendVerificationButton.addEventListener('click', async () => {
+    const email = emailInput.value.trim() || window.prompt('Enter the email address to verify:');
+    if (!email) return;
+    try {
+      const data = await authAction('resend-verification', { email });
+      setMessage(data.message || 'If the account needs verification, an email will be sent.');
+    } catch (error) { setMessage(error.message); }
+  });
+
+  resetForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const password = document.getElementById('authResetPassword').value;
+    const confirmation = document.getElementById('authResetConfirm').value;
+    if (!resetToken) return setMessage('The password reset link is missing. Request another.');
+    if (password !== confirmation) return setMessage('The passwords do not match.');
+    try {
+      const data = await authAction('reset-password', { token: resetToken, password });
+      resetToken = null;
+      resetForm.hidden = true;
+      form.hidden = false;
+      setMessage(data.message || 'Password updated. Sign in.');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (error) { setMessage(error.message); }
+  });
+
+  if (resetToken) {
+    form.hidden = true;
+    registerForm.hidden = true;
+    resetForm.hidden = false;
+    showRegister.hidden = true;
+    forgotPasswordButton.hidden = true;
+    resendVerificationButton.hidden = true;
+    setMessage('Choose a new password to finish resetting your account.');
+  }
+
+  if (verificationToken) {
+    authAction('verify-email', { token: verificationToken })
+      .then(data => setMessage(data.message || 'Email verified. You can now sign in.'))
+      .catch(error => setMessage(error.message))
+      .finally(() => window.history.replaceState({}, document.title, window.location.pathname));
+  }
 
 
   function readStoredSession() {
@@ -521,15 +596,11 @@ session.user = {
         body: JSON.stringify({ businessName, branchName, email, password })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.token) {
+      if (!response.ok || !data.verificationRequired) {
         throw new Error(data.error || 'Business registration failed.');
       }
-      const session = await verifyToken(data.token);
-      session.user = { ...session.user, email: data.user?.email || email };
-      persistSession(session);
-      document.getElementById('registerPassword').value = '';
-      document.getElementById('registerPasswordConfirm').value = '';
-      unlock(session);
+      registerForm.reset();
+      setMessage(data.message || 'Account created. Check your email to verify before signing in.');
     } catch (error) {
       setMessage(error.message);
     } finally {
