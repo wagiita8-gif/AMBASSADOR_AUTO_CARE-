@@ -1211,14 +1211,10 @@ async function createStaffAccount() {
     return;
   }
 
-  const roleOptions = auth.role === 'owner'
-    ? [
-        {value: 'staff', label: 'Staff'},
-        {value: 'manager', label: 'Manager'}
-      ]
-    : [
-        {value: 'staff', label: 'Staff'}
-      ];
+  const roleOptions = [
+    {value: 'staff', label: 'Staff'},
+    {value: 'manager', label: 'Manager'}
+  ];
 
   openModal('Create shop account', [
     {
