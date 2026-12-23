@@ -113,9 +113,13 @@ function requireShopRole(allowedRoles = []) {
          LEFT JOIN shop_users su
            ON su.shop_id = s.id
           AND su.user_id = $1
+         LEFT JOIN staff_account_approvals sa
+           ON sa.shop_id = s.id
+          AND sa.user_id = $1
          WHERE s.id = $2
            AND s.archived_at IS NULL
-           AND (bu.id IS NOT NULL OR su.id IS NOT NULL)`,
+           AND (bu.id IS NOT NULL OR su.id IS NOT NULL)
+           AND (COALESCE(bu.role, su.role) <> 'staff' OR sa.status = 'approved')`,
         [req.user.userId, shopId]
       );
 
@@ -408,7 +412,9 @@ app.get(
            u.id,
            u.email,
            COALESCE(bu.role, su.role) AS role,
-           COALESCE(bu.created_at, su.created_at) AS created_at
+           CASE WHEN COALESCE(bu.role, su.role) = 'staff'
+             THEN COALESCE(sa.status, 'approved') ELSE 'approved' END AS approval_status,
+           COALESCE(bu.created_at, su.created_at, su.created_at) AS created_at
          FROM users u
          LEFT JOIN shop_users su
            ON su.user_id = u.id
@@ -421,6 +427,8 @@ app.get(
             WHERE id = $1
           )
           AND bu.status = 'active'
+         LEFT JOIN staff_account_approvals sa
+           ON sa.shop_id = $1 AND sa.user_id = u.id
          WHERE su.user_id IS NOT NULL
             OR bu.user_id IS NOT NULL
          ORDER BY COALESCE(bu.created_at, su.created_at) ASC`,
@@ -492,6 +500,23 @@ app.post(
         [req.params.shopId, user.rows[0].id, role]
       );
 
+      if (role === "staff") {
+        const shopBusiness = await client.query(
+          `SELECT business_id FROM shops WHERE id = $1 FOR SHARE`,
+          [req.params.shopId]
+        );
+        const businessId = shopBusiness.rows[0]?.business_id || null;
+        const approvalStatus = req.shopRole === "owner" ? "approved" : "pending";
+        await client.query(
+          `INSERT INTO staff_account_approvals
+            (shop_id, user_id, business_id, requested_by, status, reviewed_by, reviewed_at)
+           VALUES ($1, $2, $3, $4, $5,
+             CASE WHEN $5 = 'approved' THEN $4 ELSE NULL END,
+             CASE WHEN $5 = 'approved' THEN NOW() ELSE NULL END)`,
+          [req.params.shopId, user.rows[0].id, businessId, req.user.userId, approvalStatus]
+        );
+      }
+
       if (role === "manager") {
         const shopBusiness = await client.query(
           `SELECT business_id
@@ -554,6 +579,42 @@ app.post(
       if (client) {
         client.release();
       }
+    }
+  }
+);
+
+// --------------------------------------------------
+// OWNER APPROVAL FOR MANAGER-CREATED STAFF ACCOUNTS
+// --------------------------------------------------
+
+app.post(
+  "/api/shops/:shopId/staff/:userId/approve",
+  authenticateToken,
+  requireShopRole(["owner"]),
+  async (req, res) => {
+    try {
+      const result = await pool.query(
+        `UPDATE staff_account_approvals
+            SET status = 'approved',
+                reviewed_by = $3,
+                reviewed_at = NOW(),
+                updated_at = NOW()
+          WHERE shop_id = $1
+            AND user_id = $2
+            AND status = 'pending'
+          RETURNING id, shop_id, user_id, status, reviewed_at`,
+        [req.params.shopId, req.params.userId, req.user.userId]
+      );
+      if (!result.rows.length) {
+        return res.status(404).json({ error: "Pending staff approval request not found." });
+      }
+      return res.json({
+        message: "Staff account approved. The account can now access its assigned branch.",
+        approval: result.rows[0]
+      });
+    } catch (error) {
+      console.error("Staff approval failed:", error.message);
+      return res.status(500).json({ error: "Unable to approve this staff account." });
     }
   }
 );
