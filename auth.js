@@ -420,6 +420,7 @@
     document.dispatchEvent(
       new CustomEvent('pos:authenticated')
     );
+    document.dispatchEvent(new CustomEvent('pos:session-ready'));
   }
   function lock(messageText = '') {
     document.body.classList.add('auth-locked');
