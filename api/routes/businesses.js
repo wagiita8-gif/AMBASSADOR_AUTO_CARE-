@@ -374,7 +374,8 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       const jsonFields = [
         ["brandSettings", "brand_settings"],
         ["contactDetails", "contact_details"],
-        ["locationDetails", "location_details"]
+        ["locationDetails", "location_details"],
+        ["featureSettings", "feature_settings"]
       ];
       const updates = [];
       const values = [];
@@ -385,6 +386,14 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
           const value = body[inputKey];
           if (!value || typeof value !== "object" || Array.isArray(value)) {
             return res.status(400).json({ error: `${inputKey} must be an object.` });
+          }
+          if (inputKey === "featureSettings") {
+            const allowedFeatures = new Set(["suppliers", "purchases", "transfers", "customers", "expenses", "cash", "reports"]);
+            for (const [key, enabled] of Object.entries(value)) {
+              if (!allowedFeatures.has(key) || typeof enabled !== "boolean") {
+                return res.status(400).json({ error: "Feature settings must contain only supported feature names with true/false values." });
+              }
+            }
           }
           const encoded = JSON.stringify(value);
           if (encoded.length > 12000) return res.status(400).json({ error: `${inputKey} is too large.` });
@@ -422,6 +431,11 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
            b.trial_started_at,
            b.trial_ends_at,
            b.monthly_price_kes,
+           b.logo_url,
+           b.brand_settings,
+           b.feature_settings,
+           b.contact_details,
+           b.location_details,
            COALESCE(bu.role, su.role) AS access_role,
            s.id AS shop_id,
            s.name AS shop_name
@@ -453,7 +467,10 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
             status: row.business_status, role: row.access_role,
             billingStatus: row.billing_status, billingExempt: row.billing_exempt,
             trialStartedAt: row.trial_started_at, trialEndsAt: row.trial_ends_at,
-            monthlyPriceKes: row.monthly_price_kes, shops: []
+            monthlyPriceKes: row.monthly_price_kes, logoUrl: row.logo_url,
+            brandSettings: row.brand_settings || {}, featureSettings: row.feature_settings || {},
+            contactDetails: row.contact_details || {}, locationDetails: row.location_details || {},
+            shops: []
           });
         }
         businessesById.get(row.business_id).shops.push({ shop_id: row.shop_id, shop_name: row.shop_name, role: row.access_role });
