@@ -1,7 +1,7 @@
 -- Email verification and secure password recovery.
 -- Existing users are grandfathered as verified; new self-registrations explicitly remain unverified.
 BEGIN;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ DEFAULT NOW(), ADD COLUMN IF NOT EXISTS auth_token_version INTEGER NOT NULL DEFAULT 0;
 UPDATE users SET email_verified_at = NOW() WHERE email_verified_at IS NULL;
 ALTER TABLE users ALTER COLUMN email_verified_at SET DEFAULT NOW();
 CREATE TABLE IF NOT EXISTS auth_email_tokens (
