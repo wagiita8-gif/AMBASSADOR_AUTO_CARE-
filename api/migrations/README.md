@@ -1,0 +1,58 @@
+# Business-account migration runbook
+
+Migration: `001_business_accounts.sql`
+
+## Important
+
+This migration is **not run automatically by the API**. Do not run it against production until:
+
+1. A fresh PostgreSQL backup has been created.
+2. Restore of that backup has been tested.
+3. The schema preflight has been checked against the actual database.
+4. The migration has been tested on a restored staging copy.
+5. The existing Ambassadors owner membership has been confirmed.
+
+The migration is additive. It creates business-account tables, adds a nullable `shops.business_id`, assigns the existing Ambassadors shop to its first business account, and copies existing owner/manager memberships into `business_users`. It does not delete or rewrite shop-scoped sales, stock, purchase, expense, customer, supplier or transfer records.
+
+## Apply
+
+From a PostgreSQL client connected to the intended database, run:
+
+```sql
+\i api/migrations/001_business_accounts.sql
+```
+
+Do not execute against production from an unreviewed shell or an application startup hook.
+
+## Verify
+
+```sql
+SELECT id, name, slug, status
+FROM businesses
+ORDER BY created_at;
+
+SELECT id, name, business_id
+FROM shops
+ORDER BY name;
+
+SELECT b.name AS business_name, u.email, bu.role, bu.status
+FROM business_users bu
+JOIN businesses b ON b.id = bu.business_id
+JOIN users u ON u.id = bu.user_id
+ORDER BY b.name, bu.role, u.email;
+```
+
+Expected for the current single-shop setup: one Ambassadors business, the existing Ambassadors shop linked to it, and the existing owner (plus any existing managers) present in `business_users`.
+
+The migration deliberately leaves `shops.business_id` nullable until every pre-existing shop has been reviewed and assigned to the correct business. Do not force it NOT NULL until that audit is complete.
+
+## API deployment order
+
+1. Apply and verify the migration on staging.
+2. Deploy this branch's API code to staging.
+3. Test legacy `/api/auth/session` and new `/api/auth/platform-session`.
+4. Verify owner/manager access to every branch in their business and staff access only to assigned branches.
+5. Test existing POS endpoints and offline queue reconciliation.
+6. Only then plan production rollout.
+
+This runbook does not authorize production database changes or deployment.
