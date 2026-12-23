@@ -61,3 +61,8 @@ This runbook does not authorize production database changes or deployment.
 ## Phase 3 registration API
 
 The public endpoint `POST /api/auth/register` is implemented in the development branch. It accepts a business name, first branch name, email and password. It creates the business, first shop, user and owner membership in one database transaction. Passwords are bcrypt-hashed; the API never accepts a requested role or business ID from the browser. The endpoint depends on migration `001_business_accounts.sql` and must not be enabled in production until that migration has been reviewed and applied through the approved staging-first process.
+
+
+## Phase 3 registration
+
+The public endpoint `POST /api/auth/register` creates a business, its first branch, a user account, and owner memberships in both `business_users` and the legacy `shop_users` table in one transaction. It requires `businesses`, `business_users`, and `shops.business_id` from migration `001_business_accounts.sql`. The sign-up form must remain unavailable in production until the migration is applied and verified on staging. Before public launch, add edge/shared-store rate limiting, abuse monitoring, and an email-verification/account-recovery flow.
