@@ -50,3 +50,18 @@ test("rejects duplicate users, sources and destinations", () => {
     { userId: userB, fromShopId: branchA, toShopId: branchB }
   ]), TypeError);
 });
+
+test("defaults to revoking source access unless explicitly retained", () => {
+  assert.equal(normalizeStaffReassignments([
+    { userId: userA, fromShopId: branchA, toShopId: branchB }
+  ])[0].keepSourceAccess, false);
+  assert.equal(normalizeStaffReassignments([
+    { userId: userA, fromShopId: branchA, toShopId: branchB, keepSourceAccess: true }
+  ])[0].keepSourceAccess, true);
+});
+
+test("rejects non-boolean source-access retention flags", () => {
+  assert.throws(() => normalizeStaffReassignments([
+    { userId: userA, fromShopId: branchA, toShopId: branchB, keepSourceAccess: "yes" }
+  ]), TypeError);
+});
