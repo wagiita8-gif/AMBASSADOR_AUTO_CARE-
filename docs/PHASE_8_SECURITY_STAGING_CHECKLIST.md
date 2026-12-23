@@ -9,7 +9,7 @@ This phase verifies the multi-business platform on an isolated staging environme
 1. Create a separate staging database. Prefer a verified restore with sensitive customer data masked; otherwise use synthetic data.
 2. Confirm the staging database URL is not the production URL.
 3. Take a staging snapshot before migration testing.
-4. Apply migrations in strict order: 001, 002, 003.
+4. Apply migrations in strict order: 001, 002, 003, then 004 after reviewing its staff-assignment audit table.
 5. Verify each migration's expected tables, columns, constraints and indexes before proceeding.
 6. Deploy the development branch to a separate staging API/frontend.
 7. Use separate test accounts and browser profiles for each business and role.
@@ -88,6 +88,7 @@ After each migration:
 - Verify trial defaults and the immutable Ambassadors exemption.
 - Verify monthly branch price and discount defaults.
 - Verify invitation hashes are stored, not plaintext codes.
+- After migration 004, verify staff branch assignment history records actor, user, source, destination and preserved approval status.
 - Verify branch archive is soft-delete only and historical transaction rows remain.
 - Compare pre-migration and post-migration row counts for existing shop-scoped transactional tables.
 
