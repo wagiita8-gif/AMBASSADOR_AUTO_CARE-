@@ -8,6 +8,7 @@ ALTER TABLE businesses
   ADD COLUMN IF NOT EXISTS trial_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '14 days'),
   ADD COLUMN IF NOT EXISTS billing_exempt BOOLEAN NOT NULL DEFAULT FALSE;
+  ADD COLUMN IF NOT EXISTS monthly_price_kes INTEGER CHECK (monthly_price_kes IS NULL OR monthly_price_kes >= 0);
 
 DO $billing_constraint$
 BEGIN
