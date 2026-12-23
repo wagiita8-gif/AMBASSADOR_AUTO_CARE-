@@ -114,6 +114,14 @@
       font-size: 10px !important;
     }
 
+    .auth-switch {
+      width:100%; margin-top:10px; padding:10px;
+      border:1px solid var(--line,#e8eee9); border-radius:9px;
+      background:transparent; color:var(--ink,#17211b);
+      font-size:12px; font-weight:750; cursor:pointer;
+    }
+    #authRegisterForm[hidden], #authForm[hidden] { display:none !important; }
+
     #shopSwitcher { max-width:210px; min-width:120px; border:1px solid var(--line); border-radius:8px; padding:7px 9px; background:var(--white); color:var(--ink); font-size:11px; font-weight:750; }
 
     #authLogout {
@@ -188,6 +196,35 @@
         ></div>
       </form>
 
+      <button class="auth-switch" id="showRegister" type="button">Create a business account</button>
+
+      <form id="authRegisterForm" hidden>
+        <h1 style="margin-top:8px">Create your business</h1>
+        <p>Set up your business account and first branch.</p>
+        <label>Business name
+          <input id="registerBusinessName" type="text" required minlength="2" maxlength="160"
+            autocomplete="organization" placeholder="e.g. Ambassadors Auto Care">
+        </label>
+        <label>First branch name
+          <input id="registerBranchName" type="text" required minlength="2" maxlength="120"
+            placeholder="e.g. Nakuru Branch">
+        </label>
+        <label>Email address
+          <input id="registerEmail" type="email" required maxlength="255" autocomplete="email"
+            placeholder="you@example.com">
+        </label>
+        <label>Password
+          <input id="registerPassword" type="password" required minlength="12" maxlength="200"
+            autocomplete="new-password" placeholder="At least 12 characters">
+        </label>
+        <label>Confirm password
+          <input id="registerPasswordConfirm" type="password" required minlength="12" maxlength="200"
+            autocomplete="new-password" placeholder="Enter the password again">
+        </label>
+        <button class="auth-submit" id="registerSubmit" type="submit">Create business account</button>
+        <button class="auth-switch" id="showLogin" type="button">Already have an account? Sign in</button>
+      </form>
+
       <p class="auth-security">
         Protected shop access. Your password is never saved
         in this browser.
@@ -202,6 +239,11 @@
   const passwordInput = document.getElementById('authPassword');
   const submitButton = document.getElementById('authSubmit');
   const message = document.getElementById('authMessage');
+  const registerForm = document.getElementById('authRegisterForm');
+  const registerSubmit = document.getElementById('registerSubmit');
+  const showRegister = document.getElementById('showRegister');
+  const showLogin = document.getElementById('showLogin');
+
 
   function readStoredSession() {
     try {
@@ -224,6 +266,10 @@
     busy = value;
     submitButton.disabled = value;
     submitButton.textContent = value ? 'Please wait...' : 'Sign in';
+    if (registerSubmit) {
+      registerSubmit.disabled = value;
+      registerSubmit.textContent = value ? 'Please wait...' : 'Create business account';
+    }
   }
 
   async function verifyToken(token, preferredShopId = null) {
@@ -410,6 +456,63 @@ session.user = {
 
     return session;
   }
+
+  showRegister.addEventListener('click', () => {
+    form.hidden = true;
+    registerForm.hidden = false;
+    showRegister.hidden = true;
+    setMessage('');
+  });
+
+  showLogin.addEventListener('click', () => {
+    registerForm.hidden = true;
+    form.hidden = false;
+    showRegister.hidden = false;
+    setMessage('');
+  });
+
+  registerForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy) return;
+    const businessName = document.getElementById('registerBusinessName').value.trim();
+    const branchName = document.getElementById('registerBranchName').value.trim();
+    const email = document.getElementById('registerEmail').value.trim();
+    const password = document.getElementById('registerPassword').value;
+    const confirmation = document.getElementById('registerPasswordConfirm').value;
+
+    if (password !== confirmation) {
+      setMessage('The passwords do not match.');
+      return;
+    }
+    if (password.length < 12) {
+      setMessage('Use a password with at least 12 characters.');
+      return;
+    }
+
+    setBusy(true);
+    setMessage('');
+    try {
+      const response = await fetch(API_BASE + '/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ businessName, branchName, email, password })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.token) {
+        throw new Error(data.error || 'Business registration failed.');
+      }
+      const session = await verifyToken(data.token);
+      session.user = { ...session.user, email: data.user?.email || email };
+      persistSession(session);
+      document.getElementById('registerPassword').value = '';
+      document.getElementById('registerPasswordConfirm').value = '';
+      unlock(session);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
