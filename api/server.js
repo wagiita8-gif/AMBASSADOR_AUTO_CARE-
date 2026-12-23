@@ -4,8 +4,13 @@ const cors = require("cors");
 const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { normalizeStaffReassignments } = require("./lib/staff-reassignment");
+const { reassignStaff, StaffReassignmentError } = require("./lib/staff-reassignment-service");
+const { createDbRateLimiter } = require("./lib/db-rate-limiter");
 
 const app = express();
+// Render terminates TLS at one trusted proxy hop; use its forwarded client IP.
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 3000;
 
 // --------------------------------------------------
@@ -33,6 +38,43 @@ const pool = new Pool({
 
 app.locals.pool = pool;
 
+const rateLimitSecret = process.env.RATE_LIMIT_SECRET || process.env.JWT_SECRET || "";
+const loginIpLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-login-ip",
+  maxRequests: 40, windowMs: 15 * 60 * 1000,
+  key: req => req.ip || req.socket?.remoteAddress || "unknown"
+});
+const authActionIpLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-action-ip",
+  maxRequests: 10, windowMs: 60 * 60 * 1000,
+  key: req => req.ip || req.socket?.remoteAddress || "unknown"
+});
+const authActionAccountLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-action-account-ip",
+  maxRequests: 4, windowMs: 60 * 60 * 1000,
+  key: req => `${req.ip || req.socket?.remoteAddress || "unknown"}:${typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "missing"}`
+});
+const loginAccountLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-login-account-ip",
+  maxRequests: 8, windowMs: 15 * 60 * 1000,
+  key: req => `${req.ip || req.socket?.remoteAddress || "unknown"}:${typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "missing"}`
+});
+const registerIpLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-register-ip",
+  maxRequests: 5, windowMs: 60 * 60 * 1000,
+  key: req => req.ip || req.socket?.remoteAddress || "unknown"
+});
+const registerAccountLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-register-account-ip",
+  maxRequests: 3, windowMs: 60 * 60 * 1000,
+  key: req => `${req.ip || req.socket?.remoteAddress || "unknown"}:${typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "missing"}`
+});
+const ownerSetupLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-owner-setup-ip",
+  maxRequests: 5, windowMs: 60 * 60 * 1000,
+  key: req => req.ip || req.socket?.remoteAddress || "unknown"
+});
+
 // --------------------------------------------------
 // HELPER FUNCTIONS
 // --------------------------------------------------
@@ -45,13 +87,13 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function createToken(userId) {
+function createToken(userId, authVersion = 0) {
   if (!process.env.JWT_SECRET) {
     throw new Error("JWT_SECRET is not configured");
   }
 
   return jwt.sign(
-    { userId },
+    { userId, authVersion },
     process.env.JWT_SECRET,
     { expiresIn: "2h" }
   );
@@ -89,8 +131,18 @@ function authenticateToken(req, res, next) {
       });
     }
 
-    req.user = decoded;
-    next();
+    pool.query("SELECT auth_token_version FROM users WHERE id = $1", [decoded.userId])
+      .then(result => {
+        if (!result.rows.length || Number(result.rows[0].auth_token_version || 0) !== Number(decoded.authVersion || 0)) {
+          return res.status(403).json({ error: "Your session is no longer valid. Please sign in again." });
+        }
+        req.user = decoded;
+        next();
+      })
+      .catch(queryError => {
+        console.error("Session version check failed:", queryError.message);
+        return res.status(503).json({ error: "Unable to verify your session right now." });
+      });
   });
 }
 
@@ -104,17 +156,42 @@ function requireShopRole(allowedRoles = []) {
       const { shopId } = req.params;
 
       const result = await pool.query(
-        `SELECT role
-         FROM shop_users
-         WHERE user_id = $1
-         AND shop_id = $2`,
-        [req.user.userId, shopId]
+        `SELECT COALESCE(bu.role, su.role) AS role,
+                CASE
+                  WHEN s.business_id IS NULL THEN TRUE
+                  WHEN b.billing_exempt = TRUE THEN TRUE
+                  WHEN ($3::boolean = FALSE AND b.billing_enforcement_enabled = FALSE) THEN TRUE
+                  WHEN b.billing_status = 'trial' AND b.trial_ends_at > NOW() THEN TRUE
+                  WHEN b.billing_status = 'active' AND b.paid_through_at > NOW() THEN TRUE
+                  ELSE FALSE
+                END AS billing_allowed
+         FROM shops s
+         LEFT JOIN businesses b ON b.id = s.business_id
+         LEFT JOIN business_users bu
+           ON bu.business_id = s.business_id
+          AND bu.user_id = $1
+          AND bu.status = 'active'
+         LEFT JOIN shop_users su
+           ON su.shop_id = s.id
+          AND su.user_id = $1
+         LEFT JOIN staff_account_approvals sa
+           ON sa.shop_id = s.id
+          AND sa.user_id = $1
+         WHERE s.id = $2
+           AND s.archived_at IS NULL
+           AND (bu.id IS NOT NULL OR su.id IS NOT NULL)
+           AND (COALESCE(bu.role, su.role) <> 'staff' OR sa.status IS NULL OR sa.status = 'approved')`,
+        [req.user.userId, shopId, process.env.BILLING_ENFORCEMENT_ENABLED === "true"]
       );
 
       if (result.rows.length === 0) {
         return res.status(403).json({
           error: "You do not belong to this shop"
         });
+      }
+
+      if (!result.rows[0].billing_allowed) {
+        return res.status(402).json({ error: "This business's trial or paid subscription has ended. An owner must renew the subscription to continue." });
       }
 
       const userRole = result.rows[0].role;
@@ -183,7 +260,7 @@ app.get("/api/health", async (req, res) => {
 // ONE-TIME SHOP OWNER SETUP
 // --------------------------------------------------
 
-app.post("/api/auth/setup-owner", async (req, res) => {
+app.post("/api/auth/setup-owner", ownerSetupLimit, async (req, res) => {
   let client;
   let transactionStarted = false;
 
@@ -324,7 +401,7 @@ app.post("/api/auth/setup-owner", async (req, res) => {
 // USER LOGIN
 // --------------------------------------------------
 
-app.post("/api/auth/login", async (req, res) => {
+app.post("/api/auth/login", loginIpLimit, loginAccountLimit, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -341,7 +418,7 @@ app.post("/api/auth/login", async (req, res) => {
     const normalizedEmail = normalizeEmail(email);
 
     const result = await pool.query(
-      `SELECT id, email, password_hash
+      `SELECT id, email, password_hash, email_verified_at, auth_token_version
        FROM users
        WHERE email = $1`,
       [normalizedEmail]
@@ -366,7 +443,11 @@ app.post("/api/auth/login", async (req, res) => {
       });
     }
 
-    const token = createToken(user.id);
+    if (!user.email_verified_at) {
+      return res.status(403).json({ error: "Please verify your email address before signing in. You can request a new verification email." });
+    }
+
+    const token = createToken(user.id, user.auth_token_version || 0);
 
     return res.json({
       message: "Login successful",
@@ -399,12 +480,27 @@ app.get(
         `SELECT
            u.id,
            u.email,
-           su.role,
-           su.created_at
-         FROM shop_users su
-         INNER JOIN users u ON u.id = su.user_id
-         WHERE su.shop_id = $1
-         ORDER BY su.created_at ASC`,
+           COALESCE(bu.role, su.role) AS role,
+           CASE WHEN COALESCE(bu.role, su.role) = 'staff'
+             THEN COALESCE(sa.status, 'approved') ELSE 'approved' END AS approval_status,
+           COALESCE(bu.created_at, su.created_at, su.created_at) AS created_at
+         FROM users u
+         LEFT JOIN shop_users su
+           ON su.user_id = u.id
+          AND su.shop_id = $1
+         LEFT JOIN business_users bu
+           ON bu.user_id = u.id
+          AND bu.business_id = (
+            SELECT business_id
+            FROM shops
+            WHERE id = $1
+          )
+          AND bu.status = 'active'
+         LEFT JOIN staff_account_approvals sa
+           ON sa.shop_id = $1 AND sa.user_id = u.id
+         WHERE su.user_id IS NOT NULL
+            OR bu.user_id IS NOT NULL
+         ORDER BY COALESCE(bu.created_at, su.created_at) ASC`,
         [req.params.shopId]
       );
 
@@ -448,11 +544,8 @@ app.post(
         });
       }
 
-      if (req.shopRole === "manager" && role !== "staff") {
-        return res.status(403).json({
-          error: "Managers can only create staff accounts"
-        });
-      }
+      // Owner and manager have equal operational authority.
+      // The owner role itself cannot be assigned through this endpoint.
 
       const normalizedEmail = normalizeEmail(email);
 
@@ -476,13 +569,60 @@ app.post(
         [req.params.shopId, user.rows[0].id, role]
       );
 
+      if (role === "staff") {
+        const shopBusiness = await client.query(
+          `SELECT business_id FROM shops WHERE id = $1 FOR SHARE`,
+          [req.params.shopId]
+        );
+        const businessId = shopBusiness.rows[0]?.business_id || null;
+        const approvalStatus = req.shopRole === "owner" ? "approved" : "pending";
+        await client.query(
+          `INSERT INTO staff_account_approvals
+            (shop_id, user_id, business_id, requested_by, status, reviewed_by, reviewed_at)
+           VALUES ($1, $2, $3, $4, $5,
+             CASE WHEN $5 = 'approved' THEN $4 ELSE NULL END,
+             CASE WHEN $5 = 'approved' THEN NOW() ELSE NULL END)`,
+          [req.params.shopId, user.rows[0].id, businessId, req.user.userId, approvalStatus]
+        );
+      }
+
+      if (role === "manager") {
+        const shopBusiness = await client.query(
+          `SELECT business_id
+           FROM shops
+           WHERE id = $1
+           FOR SHARE`,
+          [req.params.shopId]
+        );
+
+        const businessId = shopBusiness.rows[0]?.business_id;
+
+        if (businessId) {
+          await client.query(
+            `INSERT INTO business_users (business_id, user_id, role)
+             VALUES ($1, $2, 'manager')
+             ON CONFLICT (business_id, user_id)
+             DO UPDATE SET role = 'manager',
+                           status = 'active',
+                           updated_at = NOW()`,
+            [businessId, user.rows[0].id]
+          );
+        }
+      }
+
       await client.query("COMMIT");
       transactionStarted = false;
 
+      const accountStatus = role === "staff"
+        ? (req.shopRole === "owner" ? "approved" : "pending")
+        : "active";
       return res.status(201).json({
-        message: "Staff account created successfully",
+        message: accountStatus === "pending"
+          ? "Staff account created and is waiting for business owner approval."
+          : "Staff account created successfully.",
         user: user.rows[0],
-        role
+        role,
+        status: accountStatus
       });
 
     } catch (error) {
@@ -514,6 +654,111 @@ app.post(
       if (client) {
         client.release();
       }
+    }
+  }
+);
+
+
+// --------------------------------------------------
+// OWNER-ONLY STAFF BRANCH MOVE / TWO-PERSON SWAP
+// --------------------------------------------------
+
+app.post(
+  "/api/businesses/:businessId/staff/reassign",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const assignments = normalizeStaffReassignments(req.body?.assignments);
+      const result = await reassignStaff({
+        pool,
+        businessId: req.params.businessId,
+        actorUserId: req.user.userId,
+        assignments
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      if (error instanceof TypeError) {
+        return res.status(400).json({ error: error.message });
+      }
+      if (error instanceof StaffReassignmentError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      console.error("Staff reassignment failed:", error.message, error.code);
+      return res.status(500).json({ error: "Staff reassignment failed; no assignments were changed." });
+    }
+  }
+);
+
+// Owner-only audit history for staff branch moves.
+app.get(
+  "/api/businesses/:businessId/staff/assignment-history",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const owner = await pool.query(
+        `SELECT 1 FROM business_users
+         WHERE business_id = $1 AND user_id = $2
+           AND role = 'owner' AND status = 'active'`,
+        [req.params.businessId, req.user.userId]
+      );
+      if (!owner.rows.length) {
+        return res.status(403).json({ error: "Only the business owner can view staff assignment history." });
+      }
+
+      const history = await pool.query(
+        `SELECT h.id, h.user_id, u.email,
+                h.from_shop_id, source.name AS from_branch,
+                h.to_shop_id, destination.name AS to_branch,
+                h.previous_approval_status, h.keep_source_access, h.moved_at
+         FROM staff_branch_assignment_history h
+         JOIN users u ON u.id = h.user_id
+         JOIN shops source ON source.id = h.from_shop_id
+         JOIN shops destination ON destination.id = h.to_shop_id
+         WHERE h.business_id = $1
+         ORDER BY h.moved_at DESC
+         LIMIT 100`,
+        [req.params.businessId]
+      );
+      return res.json({ history: history.rows });
+    } catch (error) {
+      console.error("Staff assignment history failed:", error.message);
+      return res.status(500).json({ error: "Unable to load staff assignment history." });
+    }
+  }
+);
+
+// --------------------------------------------------
+// OWNER APPROVAL FOR MANAGER-CREATED STAFF ACCOUNTS
+// --------------------------------------------------
+
+app.post(
+  "/api/shops/:shopId/staff/:userId/approve",
+  authenticateToken,
+  requireShopRole(["owner"]),
+  async (req, res) => {
+    try {
+      const result = await pool.query(
+        `UPDATE staff_account_approvals
+            SET status = 'approved',
+                reviewed_by = $3,
+                reviewed_at = NOW(),
+                updated_at = NOW()
+          WHERE shop_id = $1
+            AND user_id = $2
+            AND status = 'pending'
+          RETURNING id, shop_id, user_id, status, reviewed_at`,
+        [req.params.shopId, req.params.userId, req.user.userId]
+      );
+      if (!result.rows.length) {
+        return res.status(404).json({ error: "Pending staff approval request not found." });
+      }
+      return res.json({
+        message: "Staff account approved. The account can now access its assigned branch.",
+        approval: result.rows[0]
+      });
+    } catch (error) {
+      console.error("Staff approval failed:", error.message);
+      return res.status(500).json({ error: "Unable to approve this staff account." });
     }
   }
 );
@@ -1335,6 +1580,20 @@ app.use(
   },
   analyticsRouter
 );
+
+// --------------------------------------------------
+// MULTI-BUSINESS PLATFORM SESSION
+// --------------------------------------------------
+
+const createBusinessRouter = require("./routes/businesses");
+
+app.use(
+  "/api/auth",
+  createBusinessRouter({ pool, authenticateToken, createToken, registerIpLimit, registerAccountLimit, authActionIpLimit, authActionAccountLimit })
+);
+
+const createBillingRouter = require("./routes/billing");
+app.use("/api", createBillingRouter({ pool, authenticateToken }));
 
 // --------------------------------------------------
 // CUSTOMER AND SUPPLIER ROUTES

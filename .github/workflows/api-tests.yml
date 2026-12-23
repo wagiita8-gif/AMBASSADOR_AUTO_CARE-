@@ -1,0 +1,70 @@
+name: API tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "api/**"
+      - ".github/workflows/api-tests.yml"
+  push:
+    branches:
+      - "platform/multi-business-foundation"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pos_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/pos_test
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install API dependencies
+        run: npm install
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Check backend and frontend JavaScript syntax
+        run: |
+          node --check server.js
+          node --check routes/businesses.js
+          node --check routes/billing.js
+          node --check ../auth.js
+          node --check ../script.js
+          node --check ../sw.js
+      - name: Run API unit tests
+        run: npm test
+      - name: Run browser authentication smoke tests
+        run: npm run test:e2e
+      - name: Validate authentication rate-limit migration
+        run: |
+          node -e 'const fs=require("fs"); const {Pool}=require("pg"); (async()=>{const pool=new Pool({connectionString:process.env.DATABASE_URL}); try {await pool.query(fs.readFileSync("migrations/005_auth_rate_limits.sql","utf8")); await pool.query("DROP TABLE IF EXISTS api_rate_limits CASCADE");} finally {await pool.end();}})().catch(error=>{console.error(error);process.exit(1)})'
+      - name: Validate email verification and recovery migration
+        run: |
+          node -e 'const fs=require("fs"); const {Pool}=require("pg"); (async()=>{const pool=new Pool({connectionString:process.env.DATABASE_URL}); try {await pool.query("CREATE TABLE users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text NOT NULL, password_hash text NOT NULL)"); await pool.query("INSERT INTO users (email,password_hash) VALUES ($1,$2)",["existing@example.com","hash"]); await pool.query(fs.readFileSync("migrations/006_email_verification_and_recovery.sql","utf8")); const result=await pool.query("SELECT email_verified_at,auth_token_version FROM users WHERE email=$1",["existing@example.com"]); if(!result.rows[0]?.email_verified_at || result.rows[0].auth_token_version!==0) throw new Error("Legacy user was not safely grandfathered"); await pool.query("DROP TABLE IF EXISTS auth_email_tokens CASCADE"); await pool.query("DROP TABLE IF EXISTS users CASCADE");} finally {await pool.end();}})().catch(error=>{console.error(error);process.exit(1)})'
+      - name: Validate subscription invoice migration
+        run: |
+          node -e 'const fs=require("fs"); const {Pool}=require("pg"); (async()=>{const pool=new Pool({connectionString:process.env.DATABASE_URL}); try {await pool.query("CREATE TABLE users (id uuid PRIMARY KEY DEFAULT gen_random_uuid())"); await pool.query("CREATE TABLE businesses (id uuid PRIMARY KEY DEFAULT gen_random_uuid())"); await pool.query("CREATE TABLE shops (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),business_id uuid REFERENCES businesses(id),archived_at timestamptz)"); await pool.query(fs.readFileSync("migrations/007_subscription_invoices_and_payments.sql","utf8")); const result=await pool.query("SELECT to_regclass($1) AS invoices,to_regclass($2) AS events",["business_subscription_invoices","business_payment_events"]); if(!result.rows[0].invoices || !result.rows[0].events) throw new Error("Billing tables were not created"); await pool.query("DROP TABLE business_payment_events CASCADE"); await pool.query("DROP TABLE business_subscription_invoices CASCADE"); await pool.query("DROP TABLE shops CASCADE"); await pool.query("DROP TABLE businesses CASCADE"); await pool.query("DROP TABLE users CASCADE");} finally {await pool.end();}})().catch(error=>{console.error(error);process.exit(1)})'
+
+      - name: Run complete platform migration chain on isolated PostgreSQL schema
+        run: |
+          node -e 'const fs=require("fs"); const {Pool}=require("pg"); (async()=>{const pool=new Pool({connectionString:process.env.DATABASE_URL}); const client=await pool.connect(); try {await client.query("CREATE SCHEMA migration_ci"); await client.query("SET search_path TO migration_ci,public"); await client.query(fs.readFileSync("test/fixtures/platform-base-schema.sql","utf8")); for (const file of ["001_business_accounts.sql","002_branch_management.sql","003_staff_approval_and_billing.sql","004_staff_branch_assignment_history.sql","005_auth_rate_limits.sql","006_email_verification_and_recovery.sql","007_subscription_invoices_and_payments.sql"]) await client.query(fs.readFileSync("migrations/"+file,"utf8")); const check=await client.query("SELECT b.billing_exempt,b.billing_status,s.business_id,bu.role,u.email_verified_at,u.auth_token_version FROM businesses b JOIN shops s ON s.business_id=b.id JOIN business_users bu ON bu.business_id=b.id JOIN users u ON u.id=bu.user_id WHERE s.id=$1",["fe94ff4e-e3a8-4fb4-88a1-3a1fc0eef824"]); if(!check.rows[0] || !check.rows[0].billing_exempt || check.rows[0].billing_status!=="free" || check.rows[0].role!=="owner" || !check.rows[0].email_verified_at || check.rows[0].auth_token_version!==0) throw new Error("Legacy Ambassadors account migration assertions failed"); for (const table of ["business_branch_invitations","branch_removal_challenges","staff_account_approvals","staff_branch_assignment_history","api_rate_limits","auth_email_tokens","business_subscription_invoices","business_payment_events"]) {const exists=await client.query("SELECT to_regclass($1) AS name",[table]); if(!exists.rows[0].name) throw new Error("Missing migrated table: "+table);} } finally {await client.query("SET search_path TO public"); await client.query("DROP SCHEMA IF EXISTS migration_ci CASCADE"); client.release(); await pool.end();}})().catch(error=>{console.error(error);process.exit(1)})'
