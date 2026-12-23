@@ -226,7 +226,7 @@
     submitButton.textContent = value ? 'Please wait...' : 'Sign in';
   }
 
-  async function verifyToken(token) {
+  async function verifyToken(token, preferredShopId = null) {
     const response = await fetch(API_BASE + '/api/auth/platform-session', {
       method: 'GET',
       headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }
@@ -238,7 +238,8 @@
       ...shop, business_id: business.id, business_name: business.name
     })));
     if (!shops.length) throw new Error('This account has no active shop or branch access.');
-    const shop = shops.find(item => item.shop_id === LEGACY_SHOP_ID) || shops[0];
+    const shop = shops.find(item => item.shop_id === preferredShopId) ||
+      shops.find(item => item.shop_id === LEGACY_SHOP_ID) || shops[0];
     return { token, user: data.user, businesses, shops, shopId: shop.shop_id,
       shopName: shop.shop_name, businessId: shop.business_id,
       businessName: shop.business_name, role: shop.role };
@@ -293,10 +294,15 @@
         switcher.addEventListener('change', event => switchShop(event.target.value));
         header.appendChild(switcher);
       }
-      switcher.innerHTML = (session.shops || []).map(shop => {
-        const label = shop.business_name ? shop.business_name + ' · ' + shop.shop_name : shop.shop_name;
-        return '<option value="' + shop.shop_id + '">' + label + '</option>';
-      }).join('');
+      switcher.replaceChildren();
+      (session.shops || []).forEach(shop => {
+        const option = document.createElement('option');
+        option.value = shop.shop_id;
+        option.textContent = shop.business_name
+          ? shop.business_name + ' · ' + shop.shop_name
+          : shop.shop_name;
+        switcher.appendChild(option);
+      });
       switcher.value = session.shopId;
       switcher.hidden = false;
     } else if (switcher) {
@@ -440,7 +446,7 @@ async function restoreSession() {
   if (!saved || typeof saved.token !== 'string' || !saved.user || !saved.role) { lock(); return; }
   setBusy(true);
   try {
-    const session = await verifyToken(saved.token);
+    const session = await verifyToken(saved.token, saved.shopId);
     unlock(session);
   } catch (error) {
     if (!navigator.onLine || error instanceof TypeError) {
