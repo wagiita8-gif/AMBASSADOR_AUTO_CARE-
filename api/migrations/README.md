@@ -85,3 +85,18 @@ Apply `003_staff_approval_and_trials.sql` only after migrations 001 and 002 have
 - The KSh 50/KSh 70 monthly amount is not selected. `monthly_price_kes` remains unset until the decision is made; payment enforcement is not enabled.
 
 Migration order is 001, then 002, then 003. This migration is additive and has not been run against staging or production.
+
+
+## Phase 5 foundation — staff approval and trial billing
+
+Apply `003_staff_approval_and_billing.sql` only after migrations 001 and 002 have passed on a restored staging copy.
+
+- Creates `staff_account_approvals`, used by the existing API owner-review flow.
+- Staff accounts created by a manager remain pending until the business owner approves them.
+- Staff accounts created directly by the owner are recorded as approved.
+- Pending staff are excluded from accessible branch sessions and the shop-role middleware blocks their POS API access.
+- Adds a 14-day trial window and billing-state fields to each business.
+- The original Ambassadors business is marked permanently exempt by matching the immutable existing Ambassadors shop UUID, not its business name. Every branch connected to that same business inherits the exemption.
+- `monthly_price_kes` accepts 50 or 70 but remains unset until the final launch price is chosen.
+
+This migration does not connect a payment provider and does not yet enforce paid subscription expiry. Do not treat the billing fields as proof that payments are active.
