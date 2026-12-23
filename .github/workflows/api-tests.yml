@@ -49,9 +49,6 @@ jobs:
           node --check ../sw.js
       - name: Run API unit tests
         run: npm test
-      - name: Validate migration SQL syntax
+      - name: Validate authentication rate-limit migration
         run: |
-          for migration in migrations/005_auth_rate_limits.sql; do
-            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
-            psql "$DATABASE_URL" -c "DROP TABLE IF EXISTS api_rate_limits CASCADE;"
-          done
+          node -e 'const fs=require("fs"); const {Pool}=require("pg"); (async()=>{const pool=new Pool({connectionString:process.env.DATABASE_URL}); try {await pool.query(fs.readFileSync("migrations/005_auth_rate_limits.sql","utf8")); await pool.query("DROP TABLE IF EXISTS api_rate_limits CASCADE");} finally {await pool.end();}})().catch(error=>{console.error(error);process.exit(1)})'
