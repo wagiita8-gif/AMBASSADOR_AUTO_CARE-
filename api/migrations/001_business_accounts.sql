@@ -67,7 +67,7 @@ ALTER TABLE shops
 CREATE INDEX IF NOT EXISTS idx_shops_business_id
   ON shops (business_id);
 
-DO $$
+DO $seed$
 DECLARE
   v_shop_id UUID := 'fe94ff4e-e3a8-4fb4-88a1-3a1fc0eef824';
   v_shop_name TEXT;
@@ -126,9 +126,9 @@ BEGIN
       'No existing owner membership found for shop %. Resolve ownership before applying this migration.',
       v_shop_id;
   END IF;
-END $;
+END $seed$;
 
-DO $
+DO $fk$
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -142,7 +142,7 @@ BEGIN
       REFERENCES businesses(id)
       ON DELETE RESTRICT;
   END IF;
-END $;
+END $fk$;
 
 CREATE TABLE IF NOT EXISTS business_users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
