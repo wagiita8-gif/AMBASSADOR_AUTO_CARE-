@@ -316,6 +316,8 @@
   </div>
   <div class="formactions"><button class="btn primary" id="saveBusinessProfile">Save business profile</button></div>
   <p class="notice" id="businessBillingInfo" aria-live="polite"></p>
+  <div class="toolbar" style="margin-top:10px"><button class="btn secondary" id="createSubscriptionInvoice" type="button" hidden>Create subscription invoice</button></div>
+  <div id="subscriptionInvoices" class="notice" aria-live="polite">Subscription details will appear here.</div>
   <div class="feature-settings" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
     <h3 style="font-size:13px;margin:0 0 5px">Optional POS features</h3>
     <p class="notice">Owners and managers can enable or disable these modules for the whole business. Dashboard, products, sales and inventory remain core POS features.</p>
@@ -397,6 +399,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
+ <script src="config.js"></script>
  <script src="auth.js" defer></script>
  <script src="branch-management.js" defer></script>
 <script src="script.js" defer></script>
