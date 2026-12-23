@@ -77,3 +77,18 @@ Phase 9 is complete only when:
 - Staging evidence is reviewed.
 
 Passing staging does not automatically authorise a merge, production migration, or production deployment. Each production action requires separate explicit approval.
+
+
+## Implementation status — development branch
+
+Implemented in the development branch:
+- Owner-only API for one staff move or an atomic two-person swap.
+- Business-owner verification against `business_users`; managers cannot use the endpoint.
+- Active same-business source/destination validation.
+- Staff-role validation; managers and owners cannot be moved as staff.
+- Staff approval status is preserved, including pending status.
+- Source membership and approval row move together in a transaction, immediately removing access to the old branch.
+- Assignment history table and owner-only history endpoint.
+- Staff UI lists assignments across the owner's branches, supports individual moves, and lets the owner select exactly two staff members for a swap.
+
+Added migration `004_staff_branch_assignment_history.sql`; it is not applied anywhere yet. Unit tests cover request validation (one move, two-person swap, invalid IDs and duplicate assignments). They do not replace PostgreSQL integration tests. The endpoint and UI still require the staging scenarios above before rollout.
