@@ -44,6 +44,7 @@ jobs:
       - name: Check backend and frontend JavaScript syntax
         run: |
           node --check server.js
+          node --check routes/businesses.js
           node --check ../auth.js
           node --check ../script.js
           node --check ../sw.js
