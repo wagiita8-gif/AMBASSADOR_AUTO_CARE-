@@ -215,11 +215,11 @@
             placeholder="you@example.com">
         </label>
         <label>Password
-          <input id="registerPassword" type="password" required minlength="12" maxlength="200"
+          <input id="registerPassword" type="password" required minlength="12" maxlength="72"
             autocomplete="new-password" placeholder="At least 12 characters">
         </label>
         <label>Confirm password
-          <input id="registerPasswordConfirm" type="password" required minlength="12" maxlength="200"
+          <input id="registerPasswordConfirm" type="password" required minlength="12" maxlength="72"
             autocomplete="new-password" placeholder="Enter the password again">
         </label>
         <div id="authRegisterMessage" role="alert" aria-live="polite"></div>
@@ -320,6 +320,21 @@
 
     document.body.classList.remove('auth-locked');
     screen.hidden = true;
+
+    const businessName = session.businessName || 'Auto Care Business';
+    const branchName = session.shopName || 'Main Branch';
+    const brandName = document.getElementById('businessBrandName');
+    const branchBrand = document.getElementById('branchBrandName');
+    const sideBusiness = document.getElementById('businessSideName');
+    const sideBranch = document.getElementById('branchSideName');
+    const welcomeBusiness = document.getElementById('businessEyebrow');
+
+    if (brandName) brandName.textContent = businessName;
+    if (branchBrand) branchBrand.textContent = branchName + ' · POS';
+    if (sideBusiness) sideBusiness.textContent = businessName;
+    if (sideBranch) sideBranch.textContent = branchName;
+    if (welcomeBusiness) welcomeBusiness.textContent = businessName.toUpperCase();
+    document.title = businessName + ' · ' + branchName + ' POS';
 
     const header = document.querySelector('.top');
 
