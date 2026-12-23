@@ -4,7 +4,7 @@
 const LEGACY_KEY = 'ambassadors_auto_care_pos_v2';
 let KEY = LEGACY_KEY;
 const LEGACY_SHOP_ID = 'fe94ff4e-e3a8-4fb4-88a1-3a1fc0eef824';
-const API_BASE = 'https://ambassador-auto-care.onrender.com';
+const API_BASE = window.POS_API_BASE || 'https://ambassador-auto-care.onrender.com';
 
 const seed = {
   products: [
@@ -1185,10 +1185,86 @@ async function loadBusinessProfile() {
       }
     }
     message.textContent = `Business ID: ${business.id}. This ID stays the same if the business name changes.`;
+    await loadBusinessBilling();
   } catch (error) {
     message.textContent = error.message || 'Could not load business profile.';
   }
 }
+
+
+async function loadBusinessBilling() {
+  const auth = getAuth();
+  const info = $('businessBillingInfo');
+  const invoiceList = $('subscriptionInvoices');
+  const createButton = $('createSubscriptionInvoice');
+  if (!auth?.businessId || !info || !invoiceList) return;
+  info.textContent = 'Loading subscription details...';
+  if (createButton) createButton.hidden = auth.role !== 'owner';
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/businesses/${encodeURIComponent(auth.businessId)}/billing`, {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load subscription details.');
+    const billing = data.billing || {};
+    const pricing = billing.pricing || {};
+    if (billing.exempt) {
+      info.textContent = 'Subscription: permanently exempt. This founding business account has no monthly branch charge.';
+      if (createButton) createButton.hidden = true;
+    } else {
+      const trial = billing.trialEndsAt ? ` · trial ends ${new Date(billing.trialEndsAt).toLocaleDateString()}` : '';
+      const paid = billing.paidThroughAt ? ` · paid through ${new Date(billing.paidThroughAt).toLocaleDateString()}` : '';
+      info.textContent = `Subscription: ${billing.status || 'trial'} · ${pricing.activeBranchCount || 0} active branch(es) · estimated KSh ${Number(pricing.estimatedMonthlyTotalKes || 0).toLocaleString('en-KE')}/month${trial}${paid}. Pricing: first 3 branches KSh 50 each; additional branches KSh 40 each.`;
+    }
+    invoiceList.replaceChildren();
+    const invoices = Array.isArray(billing.invoices) ? billing.invoices : [];
+    if (!invoices.length) {
+      invoiceList.textContent = 'No subscription invoices yet.';
+    } else {
+      invoices.forEach(invoice => {
+        const row = document.createElement('p');
+        row.style.cssText = 'margin:7px 0;padding:7px 0;border-top:1px solid var(--line)';
+        const amount = Number(invoice.amount_kes || 0).toLocaleString('en-KE');
+        row.textContent = `${invoice.invoice_reference} · KSh ${amount} · ${invoice.status} · ${new Date(invoice.period_start).toLocaleDateString()}–${new Date(invoice.period_end).toLocaleDateString()}`;
+        invoiceList.appendChild(row);
+      });
+    }
+  } catch (error) {
+    info.textContent = error.message || 'Could not load subscription details.';
+    invoiceList.textContent = 'Invoice history is unavailable.';
+  }
+}
+
+$('createSubscriptionInvoice')?.addEventListener('click', async () => {
+  const auth = getAuth();
+  const button = $('createSubscriptionInvoice');
+  if (!auth?.businessId || auth.role !== 'owner') {
+    toast('Only the business owner can create a subscription invoice.');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Creating invoice...';
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/businesses/${encodeURIComponent(auth.businessId)}/billing/invoices`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not create subscription invoice.');
+    toast(data.paymentStatus || data.message || 'Subscription invoice created.');
+    await loadBusinessBilling();
+  } catch (error) {
+    toast(error.message || 'Could not create subscription invoice.');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Create subscription invoice';
+  }
+});
 
 async function saveBusinessProfile() {
   const auth = getAuth();
