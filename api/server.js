@@ -87,13 +87,13 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function createToken(userId) {
+function createToken(userId, authVersion = 0) {
   if (!process.env.JWT_SECRET) {
     throw new Error("JWT_SECRET is not configured");
   }
 
   return jwt.sign(
-    { userId },
+    { userId, authVersion },
     process.env.JWT_SECRET,
     { expiresIn: "2h" }
   );
@@ -131,8 +131,18 @@ function authenticateToken(req, res, next) {
       });
     }
 
-    req.user = decoded;
-    next();
+    pool.query("SELECT auth_token_version FROM users WHERE id = $1", [decoded.userId])
+      .then(result => {
+        if (!result.rows.length || Number(result.rows[0].auth_token_version || 0) !== Number(decoded.authVersion || 0)) {
+          return res.status(403).json({ error: "Your session is no longer valid. Please sign in again." });
+        }
+        req.user = decoded;
+        next();
+      })
+      .catch(queryError => {
+        console.error("Session version check failed:", queryError.message);
+        return res.status(503).json({ error: "Unable to verify your session right now." });
+      });
   });
 }
 
@@ -424,7 +434,7 @@ app.post("/api/auth/login", loginIpLimit, loginAccountLimit, async (req, res) =>
       return res.status(403).json({ error: "Please verify your email address before signing in. You can request a new verification email." });
     }
 
-    const token = createToken(user.id);
+    const token = createToken(user.id, user.auth_token_version || 0);
 
     return res.json({
       message: "Login successful",
