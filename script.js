@@ -3623,11 +3623,23 @@ async function editSale(id) {
   ).join('\n');
 
   const settings = db.settings;
+  const businessBrand = window.POS_BUSINESS_BRAND || {};
+  const businessContact = businessBrand.contactDetails || {};
+  const businessLocation = businessBrand.locationDetails || {};
+  const auth = getAuth();
+  const receiptName = businessBrand.name || settings.shopName;
+  const receiptBranch = auth?.shopName || '';
+  const receiptAddress = businessLocation.address || businessLocation.city || settings.address || '';
+  const receiptPhone = businessContact.phone || settings.phone || '';
+  const receiptEmail = businessContact.email || '';
 
   const receipt = `
-${settings.shopName}
-${settings.address || ''}
-${settings.phone || ''}
+${receiptName}
+${receiptBranch && receiptBranch !== receiptName ? receiptBranch : ''}
+${receiptAddress}
+${receiptPhone}
+${receiptEmail}
+
 --------------------------------
 Receipt: ${s.receipt}
 Date: ${new Date(s.date).toLocaleString()}
