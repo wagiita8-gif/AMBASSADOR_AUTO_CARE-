@@ -114,8 +114,8 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
 
   async function getBusinessRole(businessId, userId) {
     const result = await pool.query(
-      \`SELECT role FROM business_users
-       WHERE business_id = $1 AND user_id = $2 AND status = 'active' LIMIT 1\`,
+      `SELECT role FROM business_users
+       WHERE business_id = $1 AND user_id = $2 AND status = 'active' LIMIT 1`,
       [businessId, userId]
     );
     return result.rows[0]?.role || null;
@@ -135,9 +135,9 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
     try {
       if (!await requireBusinessManager(req, res)) return;
       const result = await pool.query(
-        \`SELECT id, status, created_at, redeemed_at, cancelled_at
+        `SELECT id, status, created_at, redeemed_at, cancelled_at
          FROM business_branch_invitations WHERE business_id = $1
-         ORDER BY created_at DESC LIMIT 50\`,
+         ORDER BY created_at DESC LIMIT 50`,
         [req.params.businessId]
       );
       return res.json({ invitations: result.rows });
@@ -153,9 +153,9 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       const invitationCode = createSecureCode();
       const cancellationCode = createSecureCode();
       const result = await pool.query(
-        \`INSERT INTO business_branch_invitations
+        `INSERT INTO business_branch_invitations
           (business_id, created_by, invitation_code_hash, cancellation_code_hash)
-         VALUES ($1, $2, $3, $4) RETURNING id, status, created_at\`,
+         VALUES ($1, $2, $3, $4) RETURNING id, status, created_at`,
         [req.params.businessId, req.user.userId, hashSecureCode(invitationCode), hashSecureCode(cancellationCode)]
       );
       return res.status(201).json({ invitation: result.rows[0], invitationCode, cancellationCode, expires: null });
@@ -177,8 +177,8 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       await client.query("BEGIN");
       transactionStarted = true;
       const inviteResult = await client.query(
-        \`SELECT id, business_id, status FROM business_branch_invitations
-         WHERE invitation_code_hash = $1 FOR UPDATE\`,
+        `SELECT id, business_id, status FROM business_branch_invitations
+         WHERE invitation_code_hash = $1 FOR UPDATE`,
         [hashSecureCode(invitationCode)]
       );
       const invite = inviteResult.rows[0];
@@ -204,8 +204,8 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
         return res.status(409).json({ error: "This branch is unavailable or already belongs to a business." });
       }
       const branchOwner = await client.query(
-        \`SELECT role FROM shop_users WHERE shop_id = $1 AND user_id = $2
-         AND role IN ('owner', 'manager') LIMIT 1\`,
+        `SELECT role FROM shop_users WHERE shop_id = $1 AND user_id = $2
+         AND role IN ('owner', 'manager') LIMIT 1`,
         [shopId, req.user.userId]
       );
       if (!branchOwner.rows.length) {
@@ -214,17 +214,17 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       }
       await client.query("UPDATE shops SET business_id = $1 WHERE id = $2 AND business_id IS NULL", [invite.business_id, shopId]);
       await client.query(
-        \`INSERT INTO business_users (business_id, user_id, role, status)
+        `INSERT INTO business_users (business_id, user_id, role, status)
          VALUES ($1, $2, 'manager', 'active')
          ON CONFLICT (business_id, user_id)
          DO UPDATE SET role = CASE WHEN business_users.role = 'owner' THEN 'owner' ELSE 'manager' END,
-           status = 'active', updated_at = NOW()\`,
+           status = 'active', updated_at = NOW()`,
         [invite.business_id, req.user.userId]
       );
       await client.query(
-        \`UPDATE business_branch_invitations
+        `UPDATE business_branch_invitations
          SET status = 'redeemed', redeemed_by = $2, redeemed_shop_id = $3, redeemed_at = NOW()
-         WHERE id = $1 AND status = 'pending'\`,
+         WHERE id = $1 AND status = 'pending'`,
         [invite.id, req.user.userId, shopId]
       );
       await client.query("COMMIT"); transactionStarted = false;
@@ -242,12 +242,12 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
     if (!invitationId || !cancellationCode) return res.status(400).json({ error: "Invitation ID and its separate cancellation code are required." });
     try {
       const result = await pool.query(
-        \`UPDATE business_branch_invitations i SET status = 'cancelled', cancelled_at = NOW()
+        `UPDATE business_branch_invitations i SET status = 'cancelled', cancelled_at = NOW()
          WHERE i.id = $1 AND i.status = 'pending' AND i.cancellation_code_hash = $2
            AND EXISTS (SELECT 1 FROM business_users bu
              WHERE bu.business_id = i.business_id AND bu.user_id = $3
                AND bu.status = 'active' AND bu.role IN ('owner', 'manager'))
-         RETURNING i.id, i.status, i.cancelled_at\`,
+         RETURNING i.id, i.status, i.cancelled_at`,
         [invitationId, hashSecureCode(cancellationCode), req.user.userId]
       );
       if (!result.rows.length) return res.status(404).json({ error: "Invitation not found, already used, cancelled or cancellation code is incorrect." });
@@ -270,8 +270,8 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       if (countResult.rows[0].count <= 1) return res.status(409).json({ error: "A business must keep at least one active branch." });
       const removalCode = createSecureCode();
       const result = await pool.query(
-        \`INSERT INTO branch_removal_challenges (business_id, shop_id, created_by, code_hash, expires_at)
-         VALUES ($1, $2, $3, $4, NOW() + INTERVAL '15 minutes') RETURNING id, expires_at\`,
+        `INSERT INTO branch_removal_challenges (business_id, shop_id, created_by, code_hash, expires_at)
+         VALUES ($1, $2, $3, $4, NOW() + INTERVAL '15 minutes') RETURNING id, expires_at`,
         [req.params.businessId, req.params.shopId, req.user.userId, hashSecureCode(removalCode)]
       );
       return res.status(201).json({ challenge: result.rows[0], removalCode, expiresInMinutes: 15 });
@@ -291,10 +291,10 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       client = await pool.connect(); await client.query("BEGIN"); transactionStarted = true;
       await client.query("SELECT id FROM businesses WHERE id = $1 FOR UPDATE", [req.params.businessId]);
       const challengeResult = await client.query(
-        \`SELECT id FROM branch_removal_challenges
+        `SELECT id FROM branch_removal_challenges
          WHERE business_id = $1 AND shop_id = $2 AND code_hash = $3
            AND used_at IS NULL AND expires_at > NOW()
-         ORDER BY created_at DESC LIMIT 1 FOR UPDATE\`,
+         ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
         [req.params.businessId, req.params.shopId, hashSecureCode(removalCode)]
       );
       if (!challengeResult.rows.length) {
@@ -307,9 +307,9 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
         return res.status(409).json({ error: "A business must keep at least one active branch." });
       }
       const archived = await client.query(
-        \`UPDATE shops SET archived_at = NOW()
+        `UPDATE shops SET archived_at = NOW()
          WHERE id = $1 AND business_id = $2 AND archived_at IS NULL
-         RETURNING id, name, archived_at\`,
+         RETURNING id, name, archived_at`,
         [req.params.shopId, req.params.businessId]
       );
       if (!archived.rows.length) {
