@@ -3,7 +3,7 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 
 function isValidEmail(email) {
-  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 module.exports = function createBusinessRouter({ pool, authenticateToken, createToken }) {
@@ -21,7 +21,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       if (businessName.length < 2 || businessName.length > 160 ||
           branchName.length < 2 || branchName.length > 120 ||
           !isValidEmail(email) || email.length > 255 ||
-          password.length < 12 || password.length > 200) {
+          password.length < 12 || Buffer.byteLength(password, "utf8") > 72) {
         return res.status(400).json({
           error: "Enter a business name, first branch name, valid email and password of at least 12 characters."
         });
@@ -47,7 +47,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       }
 
       const baseSlug = businessName.toLowerCase().normalize("NFKD")
-        .replace(/[\\u0300-\\u036f]/g, "")
+        .replace(/[\u0300-\u036f]/g, "")
         .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
         .slice(0, 48) || "auto-care-business";
       const slug = baseSlug + "-" + crypto.randomBytes(4).toString("hex");
@@ -76,6 +76,12 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
         [business.id, user.id]
       );
 
+      await client.query(
+        "INSERT INTO shop_users (shop_id, user_id, role) VALUES ($1, $2, 'owner')",
+        [shop.id, user.id]
+      );
+
+      const token = createToken(user.id);
       await client.query("COMMIT");
       transactionStarted = false;
 
@@ -84,7 +90,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
         user,
         business,
         shop: { id: shop.id, name: shop.name },
-        token: createToken(user.id)
+        token
       });
     } catch (error) {
       console.error("Business registration failed:", error.message, error.code);
