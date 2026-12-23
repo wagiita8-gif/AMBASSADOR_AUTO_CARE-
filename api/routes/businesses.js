@@ -2,13 +2,37 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const { calculateBranchSubscription } = require("../lib/subscription-pricing");
+const { createAuthToken, hashAuthToken } = require("../lib/auth-tokens");
+const { createAuthMailer } = require("../lib/auth-mailer");
 
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-module.exports = function createBusinessRouter({ pool, authenticateToken, createToken, registerIpLimit, registerAccountLimit }) {
+module.exports = function createBusinessRouter({ pool, authenticateToken, createToken, registerIpLimit, registerAccountLimit, authActionIpLimit, authActionAccountLimit }) {
   const router = express.Router();
+  const mailer = createAuthMailer();
+
+  async function issueEmailToken(db, userId, purpose) {
+    const rawToken = createAuthToken();
+    await db.query("UPDATE auth_email_tokens SET used_at = NOW() WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL", [userId, purpose]);
+    await db.query("INSERT INTO auth_email_tokens (user_id, token_hash, purpose, expires_at) VALUES ($1, $2, $3, NOW() + $4::interval)", [
+      userId, hashAuthToken(rawToken), purpose, purpose === "verify_email" ? "24 hours" : "30 minutes"
+    ]);
+    return rawToken;
+  }
+
+  async function deliverAuthEmail(email, token, purpose) {
+    const url = new URL(mailer.publicAppUrl());
+    url.searchParams.set(purpose === "verify_email" ? "verifyToken" : "resetToken", token);
+    const verify = purpose === "verify_email";
+    const action = verify ? "Verify your Auto Care POS account" : "Reset your Auto Care POS password";
+    const expiry = verify ? "24 hours" : "30 minutes";
+    await mailer.send({
+      to: email, subject: action,
+      text: action + ": " + url.toString() + "\nThis link expires in " + expiry + ". If you did not request this, ignore this email."
+    });
+  }
 
   router.post("/register", registerIpLimit, registerAccountLimit, async (req, res) => {
     let client;
@@ -61,7 +85,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
 
       const passwordHash = await bcrypt.hash(password, 12);
       const userResult = await client.query(
-        "INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email",
+        "INSERT INTO users (email, password_hash, email_verified_at) VALUES ($1, $2, NULL) RETURNING id, email",
         [email, passwordHash]
       );
       const user = userResult.rows[0];
@@ -82,16 +106,19 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
         [shop.id, user.id]
       );
 
-      const token = createToken(user.id);
+      const verificationToken = await issueEmailToken(client, user.id, "verify_email");
       await client.query("COMMIT");
       transactionStarted = false;
 
-      return res.status(201).json({
-        message: "Business account created successfully.",
-        user,
-        business,
-        shop: { id: shop.id, name: shop.name },
-        token
+      try {
+        await deliverAuthEmail(email, verificationToken, "verify_email");
+      } catch (mailError) {
+        console.error("Verification email delivery failed:", mailError.message);
+      }
+
+      return res.status(202).json({
+        message: "Business account created. Check your email for a verification link before signing in.",
+        verificationRequired: true
       });
     } catch (error) {
       console.error("Business registration failed:", error.message, error.code);
