@@ -42,7 +42,9 @@ ALTER TABLE businesses
   ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS billing_status TEXT NOT NULL DEFAULT 'trial',
   ADD COLUMN IF NOT EXISTS billing_exempt BOOLEAN NOT NULL DEFAULT FALSE,
-  ADD COLUMN IF NOT EXISTS monthly_price_kes INTEGER;
+  ADD COLUMN IF NOT EXISTS monthly_price_kes INTEGER DEFAULT 50,
+  ADD COLUMN IF NOT EXISTS additional_branch_discount_kes INTEGER NOT NULL DEFAULT 10,
+  ADD COLUMN IF NOT EXISTS branch_discount_after_count INTEGER NOT NULL DEFAULT 3;
 
 ALTER TABLE businesses
   ALTER COLUMN trial_started_at SET DEFAULT NOW(),
@@ -66,7 +68,17 @@ BEGIN
   ) THEN
     ALTER TABLE businesses
       ADD CONSTRAINT businesses_monthly_price_kes_check
-      CHECK (monthly_price_kes IS NULL OR monthly_price_kes IN (50, 70));
+      CHECK (monthly_price_kes IS NULL OR monthly_price_kes = 50);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'businesses_branch_discount_check'
+      AND conrelid = 'businesses'::regclass
+  ) THEN
+    ALTER TABLE businesses
+      ADD CONSTRAINT businesses_branch_discount_check
+      CHECK (additional_branch_discount_kes BETWEEN 0 AND 50
+             AND branch_discount_after_count >= 1);
   END IF;
 END $billing_check$;
 
@@ -74,6 +86,12 @@ END $billing_check$;
 UPDATE businesses
 SET trial_started_at = COALESCE(trial_started_at, NOW()),
     trial_ends_at = COALESCE(trial_ends_at, NOW() + INTERVAL '14 days')
+WHERE billing_exempt = FALSE;
+
+UPDATE businesses
+SET monthly_price_kes = 50,
+    additional_branch_discount_kes = 10,
+    branch_discount_after_count = 3
 WHERE billing_exempt = FALSE;
 
 -- Identify the original Ambassadors business by its immutable shop UUID,
