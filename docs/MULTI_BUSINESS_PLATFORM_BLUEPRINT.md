@@ -202,3 +202,16 @@ This file records the product and technical direction agreed in conversation. It
 - Branch removal is a soft archive, not a DELETE. It requires a separately generated, single-use confirmation code that expires after 15 minutes. A business must retain at least one active branch.
 - Archived branches are excluded from platform sessions and blocked by shop authorization middleware.
 - Migration `002_branch_management.sql` adds the invitation/challenge tables and `shops.archived_at`. It has not been run against any database.
+
+
+## Phase 5 — staff authorisation and trial identity
+
+- A manager may create a staff account, but that account remains pending and receives no POS branch access until the business owner approves it.
+- A manager cannot approve staff. The owner approves from Staff Management; approval is enforced by API session and shop-role middleware, not only by hiding the UI.
+- When the owner personally creates a staff account, that action is treated as the owner's authorisation.
+- Existing staff are backfilled as approved so the migration does not unexpectedly lock out current users.
+- New business registrations receive a 14-day trial window from database defaults.
+- The existing Ambassadors business is exempt by its permanent business UUID derived from the original Ambassadors shop, not by its display name. Every Ambassadors branch linked to that business inherits the exemption.
+- Businesses with identical display names remain distinct because business IDs, memberships, branches, subscriptions and records are keyed by unique business UUIDs. Names and slugs are labels, never tenant identity.
+- Monthly price is deliberately not hard-coded yet: KSh 50 versus KSh 70 remains undecided. The migration has an optional price field but does not collect payments or enforce post-trial lockout. Those require a confirmed price and payment method.
+- Migration `003_staff_approval_and_trials.sql` depends on migrations 001 and 002. It has not been run against any database.
