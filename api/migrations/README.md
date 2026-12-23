@@ -56,3 +56,8 @@ The migration deliberately leaves `shops.business_id` nullable until every pre-e
 6. Only then plan production rollout.
 
 This runbook does not authorize production database changes or deployment.
+
+
+## Phase 3 registration API
+
+The public endpoint `POST /api/auth/register` is implemented in the development branch. It accepts a business name, first branch name, email and password. It creates the business, first shop, user and owner membership in one database transaction. Passwords are bcrypt-hashed; the API never accepts a requested role or business ID from the browser. The endpoint depends on migration `001_business_accounts.sql` and must not be enabled in production until that migration has been reviewed and applied through the approved staging-first process.
