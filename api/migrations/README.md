@@ -120,8 +120,9 @@ Apply `004_staff_branch_assignment_history.sql` only after migrations 001–003 
 - Source and destination branches must be active and belong to the same business.
 - Only users with the business-level `owner` role may reassign; managers are denied by the API.
 - Staff role and approval status are preserved. Pending staff remain pending after a move.
-- The source `shop_users` membership is moved, immediately revoking old-branch access after commit.
-- `staff_branch_assignment_history` records who moved whom, from/to branches and the previous approval state. The owner can read the latest 100 records.
+- By default the source `shop_users` membership is moved, immediately revoking old-branch access after commit. The owner can explicitly choose **Keep source access** for a single move; this adds the destination membership without removing the source membership.
+- A retained assignment copies the exact approval state and review metadata; pending staff remain pending at the destination.
+- `staff_branch_assignment_history` records who moved whom, from/to branches, the previous approval state and whether source access was retained. The owner can read the latest 100 records.
 - The migration has not been applied to staging or production. Do not deploy the endpoint until migration 004 is applied and verified on staging.
 
 Migration 004 is additive. To reverse it in a disposable staging environment, restore the pre-migration snapshot; dropping the history table would erase the audit trail. Never roll it back in production without a separately reviewed data-retention plan.
