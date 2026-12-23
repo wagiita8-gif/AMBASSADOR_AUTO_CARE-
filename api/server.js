@@ -114,6 +114,7 @@ function requireShopRole(allowedRoles = []) {
            ON su.shop_id = s.id
           AND su.user_id = $1
          WHERE s.id = $2
+           AND s.archived_at IS NULL
            AND (bu.id IS NOT NULL OR su.id IS NOT NULL)`,
         [req.user.userId, shopId]
       );
