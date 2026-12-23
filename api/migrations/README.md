@@ -109,3 +109,19 @@ Before rollout, use an isolated staging database restored from a verified backup
 Required evidence includes cross-business access-denial checks, branch-level staff permissions, owner-only staff approval, invitation single-use and cancellation, archived-branch denial, billing exemption identity, branch pricing totals, offline retry idempotency, and CSV export scope. Do not use production customer data in test exports; mask any copied data.
 
 No production deployment, production migration, or PR merge is authorised by this checklist. Each requires separate explicit approval after staging passes and rollback has been rehearsed.
+
+
+## Phase 9 — staff branch reassignment
+
+Apply `004_staff_branch_assignment_history.sql` only after migrations 001–003 have been applied and verified on an isolated staging database.
+
+- The owner-only endpoint `POST /api/businesses/:businessId/staff/reassign` accepts one staff move or a two-person swap.
+- A two-person swap is one database transaction; failure of either assignment rolls back the entire operation.
+- Source and destination branches must be active and belong to the same business.
+- Only users with the business-level `owner` role may reassign; managers are denied by the API.
+- Staff role and approval status are preserved. Pending staff remain pending after a move.
+- The source `shop_users` membership is moved, immediately revoking old-branch access after commit.
+- `staff_branch_assignment_history` records who moved whom, from/to branches and the previous approval state. The owner can read the latest 100 records.
+- The migration has not been applied to staging or production. Do not deploy the endpoint until migration 004 is applied and verified on staging.
+
+Migration 004 is additive. To reverse it in a disposable staging environment, restore the pre-migration snapshot; dropping the history table would erase the audit trail. Never roll it back in production without a separately reviewed data-retention plan.
