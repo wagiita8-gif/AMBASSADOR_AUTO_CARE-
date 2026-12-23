@@ -82,9 +82,9 @@ Apply `003_staff_approval_and_billing.sql` only after migrations 001 and 002 hav
 - Only an owner can approve. API access is blocked for pending staff even if they attempt to call endpoints directly.
 - Staff accounts created by the owner are authorised immediately as the owner's creation action is the approval.
 - New businesses receive a 14-day trial window. The existing Ambassadors business is marked exempt based on its fixed business identity, not its name.
-- The KSh 50/KSh 70 monthly amount is not selected. `monthly_price_kes` remains unset until the decision is made; payment enforcement is not enabled.
+- Subscription pricing is confirmed: KSh 50 per active branch per month for the first three branches, then KSh 40 per additional active branch (KSh 10 discount). The original Ambassadors business is exempt by immutable business ID. Payment collection and paid-access enforcement are not implemented.
 
-Migration order is 001, then 002, then 003. This migration is additive and has not been run against staging or production.
+Migration order is 001, then 002, then 003. The development-branch migrations are additive and have not been run against staging or production.
 
 
 ## Phase 5 foundation — staff approval and trial billing
@@ -97,6 +97,15 @@ Apply `003_staff_approval_and_billing.sql` only after migrations 001 and 002 hav
 - Pending staff are excluded from accessible branch sessions and the shop-role middleware blocks their POS API access.
 - Adds a 14-day trial window and billing-state fields to each business.
 - The original Ambassadors business is marked permanently exempt by matching the immutable existing Ambassadors shop UUID, not its business name. Every branch connected to that same business inherits the exemption.
-- `monthly_price_kes` accepts 50 or 70 but remains unset until the final launch price is chosen.
+- `monthly_price_kes` defaults to KSh 50. Every active branch after the third receives a KSh 10 discount (KSh 40 per branch). The original Ambassadors business is exempt by immutable business ID. Payment collection and paid-access enforcement are not implemented.
 
 This migration does not connect a payment provider and does not yet enforce paid subscription expiry. Do not treat the billing fields as proof that payments are active.
+
+
+## Phase 8 — staging security and regression gate
+
+Before rollout, use an isolated staging database restored from a verified backup. Apply migrations 001, 002 and 003 there in order, then deploy only the development branch to a separate staging service. Follow docs/PHASE_8_SECURITY_STAGING_CHECKLIST.md and docs/OFFLINE_MULTI_BRANCH_TEST_PLAN.md.
+
+Required evidence includes cross-business access-denial checks, branch-level staff permissions, owner-only staff approval, invitation single-use and cancellation, archived-branch denial, billing exemption identity, branch pricing totals, offline retry idempotency, and CSV export scope. Do not use production customer data in test exports; mask any copied data.
+
+No production deployment, production migration, or PR merge is authorised by this checklist. Each requires separate explicit approval after staging passes and rollback has been rehearsed.
