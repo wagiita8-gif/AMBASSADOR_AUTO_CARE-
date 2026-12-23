@@ -3658,6 +3658,10 @@ ${window.POS_BUSINESS_BRAND?.receiptFooter || settings.receiptFooter || 'Thank y
 DEMO RECEIPT — NOT A TAX INVOICE
 `;
 
+  const receiptLogo = businessBrand.logoUrl && /^https:\/\//i.test(businessBrand.logoUrl)
+    ? `<img src="${esc(businessBrand.logoUrl)}" alt="" style="max-width:150px;max-height:80px;object-fit:contain;margin:0 auto 12px;display:block">`
+    : '';
+
   const w = window.open('', '_blank', 'width=420,height=650');
 
   if (!w) {
@@ -3682,7 +3686,8 @@ DEMO RECEIPT — NOT A TAX INVOICE
         </style>
       </head>
       <body>
-        ${esc(receipt)}
+        ${receiptLogo}
+        <pre style="font:inherit;white-space:pre-wrap;margin:0">${esc(receipt)}</pre>
         <p><button onclick="window.print()">Print receipt</button></p>
       </body>
     </html>
