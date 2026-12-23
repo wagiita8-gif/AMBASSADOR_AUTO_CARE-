@@ -12,7 +12,8 @@
     "cors": "^2.8.5",
     "pg": "^8.13.1",
     "bcryptjs": "^2.4.3",
-    "jsonwebtoken": "^9.0.2"
+    "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^6.10.1"
   },
   "engines": {
     "node": ">=20"
