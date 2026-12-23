@@ -19,7 +19,8 @@
 
 ## Automated tests
 
-- Tests normal requests, over-limit responses, Retry-After, database-store failure and invalid configuration.
+- Unit tests cover normal requests, over-limit responses, Retry-After, database-store failure and invalid configuration.
+- A PostgreSQL integration test checks concurrent increments, exact limit enforcement, and reset after the window expires. It skips automatically when DATABASE_URL is not configured.
 - CI validates the new migration on its disposable PostgreSQL service, then drops the test table.
 - No production database, Render service, or deployment is changed.
 
