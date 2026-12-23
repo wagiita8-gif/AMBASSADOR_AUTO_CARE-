@@ -405,7 +405,7 @@ app.post("/api/auth/login", loginIpLimit, loginAccountLimit, async (req, res) =>
     const normalizedEmail = normalizeEmail(email);
 
     const result = await pool.query(
-      `SELECT id, email, password_hash
+      `SELECT id, email, password_hash, email_verified_at, auth_token_version
        FROM users
        WHERE email = $1`,
       [normalizedEmail]
