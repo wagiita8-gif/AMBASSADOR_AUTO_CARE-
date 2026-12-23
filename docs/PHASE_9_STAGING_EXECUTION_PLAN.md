@@ -92,3 +92,13 @@ Implemented in the development branch:
 - Staff UI lists assignments across the owner's branches, supports individual moves, and lets the owner select exactly two staff members for a swap.
 
 Added migration `004_staff_branch_assignment_history.sql`; it is not applied anywhere yet. Unit tests cover request validation (one move, two-person swap, invalid IDs and duplicate assignments). They do not replace PostgreSQL integration tests. The endpoint and UI still require the staging scenarios above before rollout.
+
+
+## Phase 10 — explicit retained access and assignment audit visibility
+
+- Refines the owner move action with an explicit **Keep source access** option. Default remains off, so an ordinary move revokes source-branch access immediately.
+- If the owner deliberately enables it, the API creates the destination branch membership and approval record while preserving the original branch assignment. Approval status and reviewer metadata are copied exactly; pending accounts remain pending.
+- Records the keep/revoke choice in the assignment history.
+- Adds an owner-only assignment history table showing staff email, source/destination branches, prior approval state, retained/revoked source access and timestamp.
+- Adds validation tests for the default revoke behavior, explicit retention, and invalid retention flags.
+- Migration 004 now includes the audit flag. It remains unapplied; update the staging database from a fresh verified restore before any deployment.
