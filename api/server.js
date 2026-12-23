@@ -104,10 +104,17 @@ function requireShopRole(allowedRoles = []) {
       const { shopId } = req.params;
 
       const result = await pool.query(
-        `SELECT role
-         FROM shop_users
-         WHERE user_id = $1
-         AND shop_id = $2`,
+        `SELECT COALESCE(bu.role, su.role) AS role
+         FROM shops s
+         LEFT JOIN business_users bu
+           ON bu.business_id = s.business_id
+          AND bu.user_id = $1
+          AND bu.status = 'active'
+         LEFT JOIN shop_users su
+           ON su.shop_id = s.id
+          AND su.user_id = $1
+         WHERE s.id = $2
+           AND (bu.id IS NOT NULL OR su.id IS NOT NULL)`,
         [req.user.userId, shopId]
       );
 
@@ -1334,6 +1341,17 @@ app.use(
     next();
   },
   analyticsRouter
+);
+
+// --------------------------------------------------
+// MULTI-BUSINESS PLATFORM SESSION
+// --------------------------------------------------
+
+const createBusinessRouter = require("./routes/businesses");
+
+app.use(
+  "/api/auth",
+  createBusinessRouter({ pool, authenticateToken })
 );
 
 // --------------------------------------------------
