@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const API_BASE = 'https://ambassador-auto-care.onrender.com';
+  const API_BASE = window.POS_API_BASE || 'https://ambassador-auto-care.onrender.com';
   const LEGACY_SHOP_ID = 'fe94ff4e-e3a8-4fb4-88a1-3a1fc0eef824';
   const STORAGE_KEY = 'ambassadors_pos_auth_v1';
 
