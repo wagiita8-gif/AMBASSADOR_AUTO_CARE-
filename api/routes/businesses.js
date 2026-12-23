@@ -407,7 +407,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       const result = await pool.query(
         `UPDATE businesses SET ${updates.join(", ")}
          WHERE id = ${values.length} AND status = 'active'
-         RETURNING id, name, slug, logo_url, brand_settings, contact_details, location_details`,
+         RETURNING id, name, slug, logo_url, brand_settings, contact_details, location_details, feature_settings`,
         values
       );
       if (!result.rows.length) return res.status(404).json({ error: "Business not found." });
