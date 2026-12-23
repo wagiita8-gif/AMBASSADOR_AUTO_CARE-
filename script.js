@@ -1172,11 +1172,16 @@ async function loadBusinessProfile() {
     if (billingInfo) {
       if (business.billing_exempt) {
         billingInfo.textContent = 'Access: permanently free (founding Ambassadors business account).';
-      } else if (business.trial_ends_at) {
-        const end = new Date(business.trial_ends_at);
-        billingInfo.textContent = `Access: ${business.billing_status || 'trial'} · trial ends ${end.toLocaleDateString()} · monthly price not yet configured.`;
       } else {
-        billingInfo.textContent = `Access: ${business.billing_status || 'trial'}.`;
+        const sessionBusiness = (auth.businesses || []).find(item => item.id === auth.businessId);
+        const pricing = sessionBusiness?.branchPricing;
+        const monthlyEstimate = Number.isFinite(Number(pricing?.estimatedMonthlyTotalKes))
+          ? ` · estimated after-trial total: KSh ${Number(pricing.estimatedMonthlyTotalKes).toLocaleString()}/month for ${pricing.activeBranchCount} active branch(es)`
+          : ' · KSh 50 per branch/month; branches after the third are KSh 40 each';
+        const trialEnd = business.trial_ends_at
+          ? ` · trial ends ${new Date(business.trial_ends_at).toLocaleDateString()}`
+          : '';
+        billingInfo.textContent = `Access: ${business.billing_status || 'trial'}${trialEnd}${monthlyEstimate}.`;
       }
     }
     message.textContent = `Business ID: ${business.id}. This ID stays the same if the business name changes.`;
