@@ -50,7 +50,7 @@ Implementation note: existing `shop_users` branch memberships and `staff_account
 2. Verify staging credentials and service URLs are not production credentials or URLs.
 3. Use synthetic test data, or a verified backup with personal/customer data masked.
 4. Take a staging snapshot and record restore instructions.
-5. Apply migrations 001, 002 and 003 in order; apply any later migration only after reviewing it.
+5. Apply migrations 001, 002, 003 and 004 in order; migration 004 creates the staff branch assignment audit table.
 6. Run migration verification from Phase 8 and record table/index/constraint checks.
 7. Seed the two-business/four-branch role matrix described in the Phase 8 checklist.
 8. Record the exact commit SHA deployed to staging.
