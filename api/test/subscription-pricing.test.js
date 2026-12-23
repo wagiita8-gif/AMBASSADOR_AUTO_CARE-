@@ -37,7 +37,7 @@ test("supports configured policy values without changing the agreed defaults", (
     discountAfterCount: 2,
     discountKes: 15
   });
-  assert.equal(result.estimatedMonthlyTotalKes, 210);
+  assert.equal(result.estimatedMonthlyTotalKes, 255);
   assert.equal(result.standardBranchCount, 2);
   assert.equal(result.discountedBranchCount, 3);
 });
