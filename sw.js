@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'ambassadors-pos-v19';
+const CACHE_NAME = 'ambassadors-pos-v20';
 
 const APP_FILES = [
   './',
