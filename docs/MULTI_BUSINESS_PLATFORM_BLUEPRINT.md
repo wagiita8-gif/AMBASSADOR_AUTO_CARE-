@@ -237,3 +237,17 @@ This file records the product and technical direction agreed in conversation. It
 - Platform session includes trial and exemption metadata. The Settings profile displays the 14-day trial end or the permanent Ambassadors exemption.
 - Business name changes do not change the immutable business UUID or branch names.
 - Still outstanding in Phase 5: server-enforced feature toggles, export improvements and deeper UI/role testing. Payment collection and paid-access enforcement are deliberately not enabled until the final KSh 50 vs KSh 70 price and payment workflow are decided.
+
+
+### Phase 5 — business profile, branding and optional POS modules
+
+- Business owners and managers can edit the business display name, HTTPS logo URL, contact phone/email, business location, primary brand colour and receipt footer.
+- The business ID and slug remain stable when the display name changes. Branch names remain branch-level and are not renamed by editing the business profile.
+- Receipt headers use the business name and contact/location details, with the active branch name shown separately. Receipt footer uses the business-level custom footer when set.
+- Business branding is applied to the POS shell and logo mark after login and branch switching.
+- Optional modules can be enabled/disabled at business level: suppliers, purchases, stock transfers, customers/credit, expenses, cash register and reports.
+- Dashboard, products, sales and inventory remain core POS modules and cannot be disabled from these controls.
+- A disabled module is removed from navigation and quick actions, and direct in-app navigation is guarded. Existing records are retained; disabling a module does not delete its data.
+- Missing feature flags default to enabled for backward compatibility with existing businesses.
+- The existing `businesses.feature_settings` JSONB column stores the switches; no new database migration is required for this profile/settings layer.
+- Feature changes apply to the current session immediately and are included in subsequent authenticated sessions for every branch in the business.
