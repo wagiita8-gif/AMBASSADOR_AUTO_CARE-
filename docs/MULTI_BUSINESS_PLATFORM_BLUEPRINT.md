@@ -226,3 +226,14 @@ This file records the product and technical direction agreed in conversation. It
 - The original Ambassadors business is permanently exempt. Exemption is attached to its immutable business ID, resolved from the existing Ambassadors shop UUID during migration—not to the text of the business name. Every branch linked to that business shares the exemption.
 - The current Phase 5 billing work is foundational only: trial dates and billing state are stored, but payment collection, reminders, subscription enforcement and automated renewals are not implemented.
 - Business profile API supports editing the business display name, logo URL, brand settings, contact details and location details. The business UUID and slug remain unchanged when the display name changes.
+
+
+### Phase 5 implementation progress
+
+- Migration `003_staff_approval_and_billing.sql` adds the owner-review table and trial/billing fields. It is not applied to any database.
+- The existing staff API now exposes the pending/approved status; manager-created staff require owner approval, while owner-created staff are approved immediately. Pending staff are excluded from new platform sessions and blocked by shop authorization middleware. Legacy staff without an approval record retain their existing access.
+- Staff Management now displays approval status and gives the owner an Approve action.
+- The business profile API and Settings form support editing the business display name, HTTPS logo URL, contact details, location and basic brand/receipt settings.
+- Platform session includes trial and exemption metadata. The Settings profile displays the 14-day trial end or the permanent Ambassadors exemption.
+- Business name changes do not change the immutable business UUID or branch names.
+- Still outstanding in Phase 5: server-enforced feature toggles, export improvements and deeper UI/role testing. Payment collection and paid-access enforcement are deliberately not enabled until the final KSh 50 vs KSh 70 price and payment workflow are decided.
