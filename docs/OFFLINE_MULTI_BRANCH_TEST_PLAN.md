@@ -5,7 +5,7 @@ This is a staging-only test plan. Do not run against production records.
 ## Preconditions
 
 - Restore a recent production backup into an isolated staging database and verify the restore.
-- Apply migrations 001, 002 and 003 to staging only.
+- Apply migrations 001 through 007 to staging only.
 - Create two independent businesses (A and B), with at least two branches each.
 - Create an owner/manager for each business and staff assigned to only one branch.
 - Use separate browser profiles or devices for independent sessions.
