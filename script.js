@@ -1299,6 +1299,10 @@ async function loadStaff() {
           <select aria-label="Move ${esc(user.email)} to branch" data-move-destination="${esc(user.id)}" data-from-shop="${esc(user.branchId)}">
             <option value="">Move to branch…</option>${options}
           </select>
+          <label class="muted" style="display:inline-flex;align-items:center;gap:4px">
+            <input type="checkbox" data-keep-source="${esc(user.id)}" data-from-shop="${esc(user.branchId)}">
+            Keep source access
+          </label>
           <button class="mini" data-move-staff="${esc(user.id)}" data-from-shop="${esc(user.branchId)}">Move</button>
         `);
       }
@@ -1320,7 +1324,42 @@ async function loadStaff() {
   message.textContent = auth.role === 'owner'
     ? `${uniqueEntries.length} account assignment(s) across ${branches.length} active branch(es).`
     : `${uniqueEntries.length} account(s) in this branch.`;
+  if (auth.role === 'owner') await loadStaffAssignmentHistory();
 }
+
+async function loadStaffAssignmentHistory() {
+  const auth = getAuth();
+  const panel = $('staffAssignmentHistoryPanel');
+  const target = $('staffAssignmentHistory');
+  if (!panel || !target || auth?.role !== 'owner' || !auth.businessId) return;
+  panel.hidden = false;
+  target.textContent = 'Loading assignment history...';
+  try {
+    const response = await fetch(
+      `${API_BASE}/api/businesses/${encodeURIComponent(auth.businessId)}/staff/assignment-history`,
+      { headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' } }
+    );
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load assignment history.');
+    const history = data.history || [];
+    target.innerHTML = history.length ? `
+      <div class="tablewrap"><table>
+        <thead><tr><th>STAFF</th><th>FROM</th><th>TO</th><th>APPROVAL</th><th>SOURCE ACCESS</th><th>WHEN</th></tr></thead>
+        <tbody>${history.map(item => `
+          <tr>
+            <td>${esc(item.email)}</td>
+            <td>${esc(item.from_branch)}</td>
+            <td>${esc(item.to_branch)}</td>
+            <td>${esc(item.previous_approval_status)}</td>
+            <td>${item.keep_source_access ? 'Retained' : 'Revoked'}</td>
+            <td>${esc(new Date(item.moved_at).toLocaleString())}</td>
+          </tr>`).join('')}</tbody>
+      </table></div>` : 'No staff branch changes recorded yet.';
+  } catch (error) {
+    target.textContent = error.message || 'Could not load assignment history.';
+  }
+}
+
 
 async function submitStaffReassignment(assignments, confirmMessage) {
   const auth = getAuth();
@@ -1387,6 +1426,9 @@ $('staffRows').addEventListener('click', async event => {
       `[data-move-destination="${CSS.escape(move.dataset.moveStaff)}"][data-from-shop="${CSS.escape(move.dataset.fromShop)}"]`
     );
     const destination = selector?.value;
+    const keepSource = $('staffRows').querySelector(
+      `[data-keep-source="${CSS.escape(move.dataset.moveStaff)}"][data-from-shop="${CSS.escape(move.dataset.fromShop)}"]`
+    )?.checked || false;
     if (!destination) {
       toast('Choose a destination branch first.');
       return;
@@ -1396,8 +1438,11 @@ $('staffRows').addEventListener('click', async event => {
       await submitStaffReassignment([{
         userId: move.dataset.moveStaff,
         fromShopId: move.dataset.fromShop,
-        toShopId: destination
-      }], 'Move this staff member to the selected branch? Their access to the source branch will be removed.');
+        toShopId: destination,
+        keepSourceAccess: keepSource
+      }], keepSource
+        ? 'Assign this staff member to the destination branch and retain their source-branch access?'
+        : 'Move this staff member to the selected branch and revoke source-branch access?');
     } catch (error) {
       toast(error.message || 'Could not move staff member.');
       move.disabled = false;
@@ -1419,8 +1464,8 @@ $('swapStaffBtn')?.addEventListener('click', async () => {
   }
   try {
     await submitStaffReassignment([
-      { userId: first.dataset.userId, fromShopId: first.dataset.shopId, toShopId: second.dataset.shopId },
-      { userId: second.dataset.userId, fromShopId: second.dataset.shopId, toShopId: first.dataset.shopId }
+      { userId: first.dataset.userId, fromShopId: first.dataset.shopId, toShopId: second.dataset.shopId, keepSourceAccess: false },
+      { userId: second.dataset.userId, fromShopId: second.dataset.shopId, toShopId: first.dataset.shopId, keepSourceAccess: false }
     ], 'Swap these two staff members between their branches? Both changes will happen together.');
   } catch (error) {
     toast(error.message || 'Could not swap staff assignments.');
