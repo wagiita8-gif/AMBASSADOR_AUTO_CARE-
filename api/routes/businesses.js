@@ -1,6 +1,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
+const { calculateBranchSubscription } = require("../lib/subscription-pricing");
 
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -431,6 +432,11 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
            b.trial_started_at,
            b.trial_ends_at,
            b.monthly_price_kes,
+           b.additional_branch_discount_kes,
+           b.branch_discount_after_count,
+           (SELECT COUNT(*)::INTEGER FROM shops active_branch
+             WHERE active_branch.business_id = b.id
+               AND active_branch.archived_at IS NULL) AS active_branch_count,
            b.logo_url,
            b.brand_settings,
            b.feature_settings,
