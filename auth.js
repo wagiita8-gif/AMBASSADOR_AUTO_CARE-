@@ -262,7 +262,6 @@
     persistSession(currentSession);
     unlock(currentSession);
     document.dispatchEvent(new CustomEvent('pos:shop-changed'));
-    document.dispatchEvent(new CustomEvent('pos:authenticated'));
     return true;
   }
   function unlock(session) {
