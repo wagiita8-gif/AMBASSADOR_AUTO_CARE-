@@ -119,7 +119,7 @@ function requireShopRole(allowedRoles = []) {
          WHERE s.id = $2
            AND s.archived_at IS NULL
            AND (bu.id IS NOT NULL OR su.id IS NOT NULL)
-           AND (COALESCE(bu.role, su.role) <> 'staff' OR sa.status = 'approved')`,
+           AND (COALESCE(bu.role, su.role) <> 'staff' OR sa.status IS NULL OR sa.status = 'approved')`,
         [req.user.userId, shopId]
       );
 
