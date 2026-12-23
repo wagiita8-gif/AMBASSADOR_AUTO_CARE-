@@ -202,7 +202,6 @@
     }
   });
 
-  document.addEventListener('pos:authenticated', refreshPanel);
   document.addEventListener('pos:session-ready', refreshPanel);
   document.addEventListener('pos:shop-changed', refreshPanel);
   refreshPanel();
