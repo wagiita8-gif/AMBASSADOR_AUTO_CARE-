@@ -1054,6 +1054,9 @@ const BUSINESS_FEATURE_PAGES = {
 
 function isBusinessFeatureEnabled(feature) {
   const auth = getAuth();
+  if (window.POS_BUSINESS_FEATURES && window.POS_BUSINESS_FEATURES_BUSINESS_ID === auth?.businessId) {
+    return window.POS_BUSINESS_FEATURES[feature] !== false;
+  }
   const business = auth?.businesses?.find(item => item.id === auth.businessId);
   return !business?.featureSettings || business.featureSettings[feature] !== false;
 }
@@ -1066,6 +1069,8 @@ function applyBusinessAccountSettings(profile = null) {
   const logoUrl = business?.logo_url || business?.logoUrl || '';
   const colour = /^#[0-9a-f]{6}$/i.test(brand.primaryColor || '') ? brand.primaryColor : '';
   const featureSettings = business?.feature_settings || business?.featureSettings || {};
+  window.POS_BUSINESS_FEATURES = featureSettings;
+  window.POS_BUSINESS_FEATURES_BUSINESS_ID = auth.businessId;
   window.POS_BUSINESS_BRAND = {
     name: business?.name || auth.businessName || 'Auto Care Business',
     logoUrl,
@@ -1075,11 +1080,10 @@ function applyBusinessAccountSettings(profile = null) {
     locationDetails: business?.location_details || business?.locationDetails || {}
   };
 
-  if (colour) {
-    document.documentElement.style.setProperty('--g', colour);
-    document.documentElement.style.setProperty('--gd', colour);
-    document.documentElement.style.setProperty('--gs', `color-mix(in srgb, ${colour} 12%, white)`);
-  }
+  const activeColour = colour || '#16a34a';
+  document.documentElement.style.setProperty('--g', activeColour);
+  document.documentElement.style.setProperty('--gd', activeColour);
+  document.documentElement.style.setProperty('--gs', `color-mix(in srgb, ${activeColour} 12%, white)`);
 
   const mark = document.querySelector('.brand .mark');
   if (mark) {
@@ -1217,6 +1221,7 @@ async function saveBusinessProfile() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not save business profile.');
     message.textContent = 'Business profile saved. Branch names and branch records were not changed.';
+    applyBusinessAccountSettings(data.business);
     document.dispatchEvent(new CustomEvent('pos:business-profile-updated', { detail: data.business }));
   } catch (error) {
     message.textContent = error.message || 'Could not save business profile.';
