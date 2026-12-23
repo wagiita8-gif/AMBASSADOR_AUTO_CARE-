@@ -1063,16 +1063,59 @@ async function loadStaff() {
     throw new Error(data.error || 'Could not load accounts.');
   }
 
-  rows.innerHTML = (data.staff || []).map(user => `
-    <tr>
-      <td>${esc(user.email)}</td>
-      <td>${esc(user.role.toUpperCase())}</td>
-      <td><span class="pill">Active</span></td>
-    </tr>
-  `).join('') || emptyRow(3, 'No accounts found.');
+  rows.innerHTML = (data.staff || []).map(user => {
+    const status = String(user.approval_status || 'approved').toLowerCase();
+    const statusLabel = status === 'pending' ? 'Awaiting owner approval'
+      : status === 'rejected' ? 'Rejected' : 'Active';
+    const action = status === 'pending' && auth.role === 'owner'
+      ? `<button class="mini" data-approve-staff="${esc(user.id)}">Approve</button>`
+      : '';
+    return `
+      <tr>
+        <td>${esc(user.email)}</td>
+        <td>${esc(user.role.toUpperCase())}</td>
+        <td><span class="pill ${status === 'pending' ? 'low' : status === 'rejected' ? 'red' : ''}">${statusLabel}</span></td>
+        <td>${action}</td>
+      </tr>
+    `;
+  }).join('') || emptyRow(4, 'No accounts found.');
 
   message.textContent = `${data.staff.length} account(s) registered.`;
 }
+
+async function approveStaffAccount(userId) {
+  const auth = getAuth();
+  if (!auth || auth.role !== 'owner') {
+    toast('Only the business owner can approve staff access.');
+    return;
+  }
+  const response = await fetch(
+    `${API_BASE}/api/shops/${auth.shopId}/staff/${encodeURIComponent(userId)}/approve`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        Accept: 'application/json'
+      }
+    }
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Staff approval failed.');
+  toast('Staff access approved.');
+  await loadStaff();
+}
+
+$('staffRows').addEventListener('click', async event => {
+  const button = event.target.closest('[data-approve-staff]');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await approveStaffAccount(button.dataset.approveStaff);
+  } catch (error) {
+    toast(error.message || 'Could not approve staff account.');
+    button.disabled = false;
+  }
+});
 
 async function createStaffAccount() {
   const auth = getAuth();
@@ -1140,7 +1183,9 @@ async function createStaffAccount() {
       throw new Error(data.error || 'Account creation failed.');
     }
 
-    toast('Account created successfully.');
+    toast(data.status === 'pending'
+      ? 'Account created. Waiting for owner approval.'
+      : 'Account created successfully.');
     await loadStaff();
   });
 }
