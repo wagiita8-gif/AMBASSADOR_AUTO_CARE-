@@ -326,16 +326,8 @@ function activateShopDatabase() {
   if (nextKey === KEY) return;
   KEY = nextKey;
   db = load();
-  cart = [];
-  activeSaleRequestId = null;
-  selectedSaleCustomerId = '';
-  selectedSaleCustomer = null;
-  if ($('discount')) $('discount').value = '0';
-  if ($('amountPaid')) $('amountPaid').value = '';
-  if ($('saleCustomer')) $('saleCustomer').value = '';
   loadSettings();
   renderSaleCustomerOptions();
-  render();
 }
 
 let cart = [];
@@ -1007,6 +999,7 @@ document.addEventListener('pos:logout', () => {
 document.addEventListener('pos:authenticated', async () => {
   activateShopDatabase();
   activateAccountCart();
+  render();
     const role = String(getAuth()?.role || '').toLowerCase();
   const canManageStaff = ['owner', 'manager'].includes(role);
 
