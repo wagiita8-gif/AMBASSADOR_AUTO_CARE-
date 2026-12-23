@@ -312,3 +312,9 @@
 
 /* Sales history date filters */
 .sales-history-filters{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 13px}.sales-filter{border:1px solid var(--line);background:var(--white);color:var(--muted);border-radius:8px;padding:8px 12px;font-size:11px;font-weight:750}.sales-filter:hover{border-color:var(--g);color:var(--gd)}.sales-filter.active{background:var(--gs);border-color:var(--g);color:var(--gd)}@media(max-width:620px){.sales-history-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.sales-filter{padding:9px 6px}}
+
+
+.feature-toggle-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px;margin-top:10px}
+.feature-toggle-grid label{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--white);font-size:12px;font-weight:650}
+.feature-toggle-grid input{accent-color:var(--g);width:16px;height:16px}
+.brand .mark img{display:block}
