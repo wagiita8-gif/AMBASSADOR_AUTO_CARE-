@@ -111,6 +111,212 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
     }
   });
 
+
+  async function getBusinessRole(businessId, userId) {
+    const result = await pool.query(
+      \`SELECT role FROM business_users
+       WHERE business_id = $1 AND user_id = $2 AND status = 'active' LIMIT 1\`,
+      [businessId, userId]
+    );
+    return result.rows[0]?.role || null;
+  }
+  function createSecureCode() { return crypto.randomBytes(20).toString("hex").toUpperCase(); }
+  function hashSecureCode(value) { return crypto.createHash("sha256").update(value.trim()).digest("hex"); }
+  async function requireBusinessManager(req, res) {
+    const role = await getBusinessRole(req.params.businessId, req.user.userId);
+    if (!role || !["owner", "manager"].includes(role)) {
+      res.status(403).json({ error: "Only this business's owner or manager can manage branches." });
+      return false;
+    }
+    return true;
+  }
+
+  router.get("/businesses/:businessId/invitations", authenticateToken, async (req, res) => {
+    try {
+      if (!await requireBusinessManager(req, res)) return;
+      const result = await pool.query(
+        \`SELECT id, status, created_at, redeemed_at, cancelled_at
+         FROM business_branch_invitations WHERE business_id = $1
+         ORDER BY created_at DESC LIMIT 50\`,
+        [req.params.businessId]
+      );
+      return res.json({ invitations: result.rows });
+    } catch (error) {
+      console.error("List branch invitations failed:", error.message);
+      return res.status(500).json({ error: "Unable to load branch invitations." });
+    }
+  });
+
+  router.post("/businesses/:businessId/invitations", authenticateToken, async (req, res) => {
+    try {
+      if (!await requireBusinessManager(req, res)) return;
+      const invitationCode = createSecureCode();
+      const cancellationCode = createSecureCode();
+      const result = await pool.query(
+        \`INSERT INTO business_branch_invitations
+          (business_id, created_by, invitation_code_hash, cancellation_code_hash)
+         VALUES ($1, $2, $3, $4) RETURNING id, status, created_at\`,
+        [req.params.businessId, req.user.userId, hashSecureCode(invitationCode), hashSecureCode(cancellationCode)]
+      );
+      return res.status(201).json({ invitation: result.rows[0], invitationCode, cancellationCode, expires: null });
+    } catch (error) {
+      console.error("Create branch invitation failed:", error.message);
+      return res.status(500).json({ error: "Unable to create branch invitation." });
+    }
+  });
+
+  router.post("/invitations/redeem", authenticateToken, async (req, res) => {
+    const invitationCode = typeof req.body.invitationCode === "string" ? req.body.invitationCode.trim().toUpperCase() : "";
+    const shopId = typeof req.body.shopId === "string" ? req.body.shopId : "";
+    if (!invitationCode || !shopId) return res.status(400).json({ error: "Enter the invitation code while signed in to the branch being connected." });
+
+    let client;
+    let transactionStarted = false;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      transactionStarted = true;
+      const inviteResult = await client.query(
+        \`SELECT id, business_id, status FROM business_branch_invitations
+         WHERE invitation_code_hash = $1 FOR UPDATE\`,
+        [hashSecureCode(invitationCode)]
+      );
+      const invite = inviteResult.rows[0];
+      if (!invite || invite.status !== "pending") {
+        await client.query("ROLLBACK"); transactionStarted = false;
+        return res.status(404).json({ error: "This invitation is invalid, cancelled or already used." });
+      }
+      const shopResult = await client.query(
+        "SELECT id, name, business_id, archived_at FROM shops WHERE id = $1 FOR UPDATE",
+        [shopId]
+      );
+      const shop = shopResult.rows[0];
+      if (!shop || shop.archived_at || shop.business_id) {
+        await client.query("ROLLBACK"); transactionStarted = false;
+        return res.status(409).json({ error: "This branch is unavailable or already belongs to a business." });
+      }
+      const branchOwner = await client.query(
+        \`SELECT role FROM shop_users WHERE shop_id = $1 AND user_id = $2
+         AND role IN ('owner', 'manager') LIMIT 1\`,
+        [shopId, req.user.userId]
+      );
+      if (!branchOwner.rows.length) {
+        await client.query("ROLLBACK"); transactionStarted = false;
+        return res.status(403).json({ error: "Only an owner or manager of this unlinked branch can redeem its invitation." });
+      }
+      await client.query("UPDATE shops SET business_id = $1 WHERE id = $2 AND business_id IS NULL", [invite.business_id, shopId]);
+      await client.query(
+        \`INSERT INTO business_users (business_id, user_id, role, status)
+         VALUES ($1, $2, 'manager', 'active')
+         ON CONFLICT (business_id, user_id)
+         DO UPDATE SET role = CASE WHEN business_users.role = 'owner' THEN 'owner' ELSE 'manager' END,
+           status = 'active', updated_at = NOW()\`,
+        [invite.business_id, req.user.userId]
+      );
+      await client.query(
+        \`UPDATE business_branch_invitations
+         SET status = 'redeemed', redeemed_by = $2, redeemed_shop_id = $3, redeemed_at = NOW()
+         WHERE id = $1 AND status = 'pending'\`,
+        [invite.id, req.user.userId, shopId]
+      );
+      await client.query("COMMIT"); transactionStarted = false;
+      return res.json({ message: "Branch connected to the business successfully.", shop: { id: shop.id, name: shop.name }, businessId: invite.business_id });
+    } catch (error) {
+      console.error("Redeem branch invitation failed:", error.message, error.code);
+      if (client && transactionStarted) { try { await client.query("ROLLBACK"); } catch (_) {} }
+      return res.status(500).json({ error: "Unable to connect this branch. No branch history was deleted." });
+    } finally { if (client) client.release(); }
+  });
+
+  router.post("/invitations/cancel", authenticateToken, async (req, res) => {
+    const invitationId = typeof req.body.invitationId === "string" ? req.body.invitationId : "";
+    const cancellationCode = typeof req.body.cancellationCode === "string" ? req.body.cancellationCode.trim().toUpperCase() : "";
+    if (!invitationId || !cancellationCode) return res.status(400).json({ error: "Invitation ID and its separate cancellation code are required." });
+    try {
+      const result = await pool.query(
+        \`UPDATE business_branch_invitations i SET status = 'cancelled', cancelled_at = NOW()
+         WHERE i.id = $1 AND i.status = 'pending' AND i.cancellation_code_hash = $2
+           AND EXISTS (SELECT 1 FROM business_users bu
+             WHERE bu.business_id = i.business_id AND bu.user_id = $3
+               AND bu.status = 'active' AND bu.role IN ('owner', 'manager'))
+         RETURNING i.id, i.status, i.cancelled_at\`,
+        [invitationId, hashSecureCode(cancellationCode), req.user.userId]
+      );
+      if (!result.rows.length) return res.status(404).json({ error: "Invitation not found, already used, cancelled or cancellation code is incorrect." });
+      return res.json({ message: "Unused invitation cancelled.", invitation: result.rows[0] });
+    } catch (error) {
+      console.error("Cancel branch invitation failed:", error.message);
+      return res.status(500).json({ error: "Unable to cancel this invitation." });
+    }
+  });
+
+  router.post("/businesses/:businessId/branches/:shopId/removal-code", authenticateToken, async (req, res) => {
+    try {
+      if (!await requireBusinessManager(req, res)) return;
+      const shopResult = await pool.query(
+        "SELECT id FROM shops WHERE id = $1 AND business_id = $2 AND archived_at IS NULL",
+        [req.params.shopId, req.params.businessId]
+      );
+      if (!shopResult.rows.length) return res.status(404).json({ error: "Active branch not found in this business." });
+      const countResult = await pool.query("SELECT COUNT(*)::int AS count FROM shops WHERE business_id = $1 AND archived_at IS NULL", [req.params.businessId]);
+      if (countResult.rows[0].count <= 1) return res.status(409).json({ error: "A business must keep at least one active branch." });
+      const removalCode = createSecureCode();
+      const result = await pool.query(
+        \`INSERT INTO branch_removal_challenges (business_id, shop_id, created_by, code_hash, expires_at)
+         VALUES ($1, $2, $3, $4, NOW() + INTERVAL '15 minutes') RETURNING id, expires_at\`,
+        [req.params.businessId, req.params.shopId, req.user.userId, hashSecureCode(removalCode)]
+      );
+      return res.status(201).json({ challenge: result.rows[0], removalCode, expiresInMinutes: 15 });
+    } catch (error) {
+      console.error("Create branch removal code failed:", error.message);
+      return res.status(500).json({ error: "Unable to generate branch removal code." });
+    }
+  });
+
+  router.post("/businesses/:businessId/branches/:shopId/remove", authenticateToken, async (req, res) => {
+    const removalCode = typeof req.body.removalCode === "string" ? req.body.removalCode.trim().toUpperCase() : "";
+    if (!removalCode) return res.status(400).json({ error: "The separate branch removal code is required." });
+    let client;
+    let transactionStarted = false;
+    try {
+      if (!await requireBusinessManager(req, res)) return;
+      client = await pool.connect(); await client.query("BEGIN"); transactionStarted = true;
+      const challengeResult = await client.query(
+        \`SELECT id FROM branch_removal_challenges
+         WHERE business_id = $1 AND shop_id = $2 AND code_hash = $3
+           AND used_at IS NULL AND expires_at > NOW()
+         ORDER BY created_at DESC LIMIT 1 FOR UPDATE\`,
+        [req.params.businessId, req.params.shopId, hashSecureCode(removalCode)]
+      );
+      if (!challengeResult.rows.length) {
+        await client.query("ROLLBACK"); transactionStarted = false;
+        return res.status(404).json({ error: "Removal code is invalid, expired or already used." });
+      }
+      const countResult = await client.query("SELECT COUNT(*)::int AS count FROM shops WHERE business_id = $1 AND archived_at IS NULL", [req.params.businessId]);
+      if (countResult.rows[0].count <= 1) {
+        await client.query("ROLLBACK"); transactionStarted = false;
+        return res.status(409).json({ error: "A business must keep at least one active branch." });
+      }
+      const archived = await client.query(
+        \`UPDATE shops SET archived_at = NOW()
+         WHERE id = $1 AND business_id = $2 AND archived_at IS NULL
+         RETURNING id, name, archived_at\`,
+        [req.params.shopId, req.params.businessId]
+      );
+      if (!archived.rows.length) {
+        await client.query("ROLLBACK"); transactionStarted = false;
+        return res.status(404).json({ error: "Active branch not found." });
+      }
+      await client.query("UPDATE branch_removal_challenges SET used_at = NOW() WHERE id = $1", [challengeResult.rows[0].id]);
+      await client.query("COMMIT"); transactionStarted = false;
+      return res.json({ message: "Branch archived. Its sales, stock and financial history remain preserved.", branch: archived.rows[0] });
+    } catch (error) {
+      console.error("Archive branch failed:", error.message, error.code);
+      if (client && transactionStarted) { try { await client.query("ROLLBACK"); } catch (_) {} }
+      return res.status(500).json({ error: "Unable to archive this branch." });
+    } finally { if (client) client.release(); }
+  });
+
   router.get("/platform-session", authenticateToken, async (req, res) => {
     try {
       const result = await pool.query(
@@ -124,50 +330,34 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
            s.name AS shop_name,
            s.business_id
          FROM shops s
-         INNER JOIN businesses b
-           ON b.id = s.business_id
+         LEFT JOIN businesses b ON b.id = s.business_id
          LEFT JOIN business_users bu
-           ON bu.business_id = b.id
-          AND bu.user_id = $1
-          AND bu.status = 'active'
-         LEFT JOIN shop_users su
-           ON su.shop_id = s.id
-          AND su.user_id = $1
-         WHERE b.status = 'active'
-           AND (bu.id IS NOT NULL OR su.id IS NOT NULL)
-         ORDER BY b.name ASC, s.name ASC`,
+           ON bu.business_id = b.id AND bu.user_id = $1 AND bu.status = 'active'
+         LEFT JOIN shop_users su ON su.shop_id = s.id AND su.user_id = $1
+         WHERE s.archived_at IS NULL
+           AND ((b.id IS NOT NULL AND b.status = 'active' AND (bu.id IS NOT NULL OR su.id IS NOT NULL))
+             OR (s.business_id IS NULL AND su.id IS NOT NULL))
+         ORDER BY b.name ASC NULLS LAST, s.name ASC`,
         [req.user.userId]
       );
 
       const businessesById = new Map();
-
+      const unlinkedShops = [];
       for (const row of result.rows) {
-        if (!businessesById.has(row.business_id)) {
-          businessesById.set(row.business_id, {
-            id: row.business_id,
-            name: row.business_name,
-            slug: row.business_slug,
-            status: row.business_status,
-            role: row.access_role,
-            shops: []
-          });
+        if (!row.business_id) {
+          unlinkedShops.push({ shop_id: row.shop_id, shop_name: row.shop_name, role: row.access_role, business_id: null, business_name: null });
+          continue;
         }
-
-        const business = businessesById.get(row.business_id);
-
-        // Business owners/managers can see every branch in their business.
-        // Staff only see branches where they have a shop_users assignment.
-        business.shops.push({
-          shop_id: row.shop_id,
-          shop_name: row.shop_name,
-          role: row.access_role
-        });
+        if (!businessesById.has(row.business_id)) {
+          businessesById.set(row.business_id, { id: row.business_id, name: row.business_name, slug: row.business_slug, status: row.business_status, role: row.access_role, shops: [] });
+        }
+        businessesById.get(row.business_id).shops.push({ shop_id: row.shop_id, shop_name: row.shop_name, role: row.access_role });
       }
-
       return res.status(200).json({
         message: "Platform session verified",
         user: { id: req.user.userId },
-        businesses: Array.from(businessesById.values())
+        businesses: Array.from(businessesById.values()),
+        unlinkedShops
       });
     } catch (error) {
       console.error("Platform session failed:", error.message);
