@@ -6,7 +6,7 @@ BEGIN;
 
 -- Fail safely if the live schema differs from the assumptions in this
 -- migration. No implicit type conversions or destructive alterations.
-DO $
+DO $preflight$
 DECLARE
   v_users_id_type TEXT;
   v_shops_id_type TEXT;
@@ -44,7 +44,7 @@ BEGIN
     RAISE EXCEPTION
       'Schema preflight failed: expected users.id, shops.id, shop_users.user_id and shop_users.shop_id to be UUID columns. No migration applied.';
   END IF;
-END $;
+END $preflight$;
 
 CREATE TABLE IF NOT EXISTS businesses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
