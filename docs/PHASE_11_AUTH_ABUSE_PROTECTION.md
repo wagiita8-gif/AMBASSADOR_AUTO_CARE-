@@ -26,7 +26,7 @@
 ## Remaining security work
 
 - Email verification and account recovery.
-- Abuse monitoring/alerting and automated cleanup/retention policy for expired counters.
+- Abuse monitoring/alerting remains outstanding. Expired counters are deleted opportunistically after 48 hours as requests pass through the limiter.
 - Verify proxy trust and forwarded-IP behaviour on staging.
 - Integration tests with actual PostgreSQL and concurrent requests.
 - Security review of authentication endpoints before public registration launch.
