@@ -345,11 +345,16 @@
     <div class="panelhead">
       <h2>Shop accounts</h2>
     </div>
+    <div id="staffOwnerTools" class="toolbar" hidden style="margin:10px 0">
+      <span class="muted">Select two staff members from different branches to swap their assignments.</span>
+      <button type="button" class="btn secondary" id="swapStaffBtn">Swap selected staff</button>
+    </div>
     <div id="staffMessage" class="notice">Loading accounts...</div>
     <div class="tablewrap">
       <table>
         <thead>
           <tr>
+            <th>BRANCH</th>
             <th>EMAIL</th>
             <th>ROLE</th>
             <th>STATUS</th>
