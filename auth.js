@@ -600,7 +600,7 @@ session.user = {
         throw new Error(data.error || 'Business registration failed.');
       }
       registerForm.reset();
-      setMessage(data.message || 'Account created. Check your email to verify before signing in.');
+      registerMessage.textContent = data.message || 'Account created. Check your email to verify before signing in.';
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -688,5 +688,5 @@ async function restoreSession() {
     logout
   };
 
-  restoreSession();
+  if (!resetToken && !verificationToken) restoreSession();
 })();
