@@ -219,7 +219,7 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
       }
       const userId = found.rows[0].user_id;
       const passwordHash = await bcrypt.hash(password, 12);
-      await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
+      await client.query("UPDATE users SET password_hash = $1, auth_token_version = auth_token_version + 1 WHERE id = $2", [passwordHash, userId]);
       await client.query("UPDATE auth_email_tokens SET used_at = NOW() WHERE user_id = $1 AND purpose = 'password_reset' AND used_at IS NULL", [userId]);
       await client.query("COMMIT");
       return res.json({ message: "Password updated. Sign in with your new password." });
