@@ -455,11 +455,8 @@ app.post(
         });
       }
 
-      if (req.shopRole === "manager" && role !== "staff") {
-        return res.status(403).json({
-          error: "Managers can only create staff accounts"
-        });
-      }
+      // Owner and manager have equal operational authority.
+      // The owner role itself cannot be assigned through this endpoint.
 
       const normalizedEmail = normalizeEmail(email);
 
