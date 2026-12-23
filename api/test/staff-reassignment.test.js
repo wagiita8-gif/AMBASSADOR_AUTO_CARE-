@@ -12,7 +12,7 @@ const branchB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 test("accepts one owner-requested staff move", () => {
   assert.deepEqual(
     normalizeStaffReassignments([{ userId: userA, fromShopId: branchA, toShopId: branchB }]),
-    [{ userId: userA, fromShopId: branchA, toShopId: branchB }]
+    [{ userId: userA, fromShopId: branchA, toShopId: branchB, keepSourceAccess: false }]
   );
 });
 
