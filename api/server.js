@@ -593,7 +593,11 @@ app.post(
 
 
 // --------------------------------------------------
-// OWNER-Oapp.post(
+// --------------------------------------------------
+// OWNER-ONLY STAFF BRANCH MOVE / TWO-PERSON SWAP
+// --------------------------------------------------
+
+app.post(
   "/api/businesses/:businessId/staff/reassign",
   authenticateToken,
   async (req, res) => {
@@ -615,12 +619,6 @@ app.post(
       }
       console.error("Staff reassignment failed:", error.message, error.code);
       return res.status(500).json({ error: "Staff reassignment failed; no assignments were changed." });
-    }
-  }
-);
-ssignments were changed." });
-    } finally {
-      if (client) client.release();
     }
   }
 );
