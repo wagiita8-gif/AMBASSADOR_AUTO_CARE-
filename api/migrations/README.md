@@ -75,7 +75,7 @@ Apply `002_branch_management.sql` only after `001_business_accounts.sql` has bee
 
 ## Phase 5 — staff approval and trial foundation
 
-Apply `003_staff_approval_and_trials.sql` only after migrations 001 and 002 have been reviewed and tested on a restored staging database.
+Apply `003_staff_approval_and_billing.sql` only after migrations 001 and 002 have been reviewed and tested on a restored staging database.
 
 - Existing staff are backfilled as approved to avoid locking out current users.
 - Manager-created staff accounts are pending until the business owner approves them in Staff Management.
