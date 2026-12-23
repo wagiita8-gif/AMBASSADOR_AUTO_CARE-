@@ -406,12 +406,23 @@ app.get(
         `SELECT
            u.id,
            u.email,
-           su.role,
-           su.created_at
-         FROM shop_users su
-         INNER JOIN users u ON u.id = su.user_id
-         WHERE su.shop_id = $1
-         ORDER BY su.created_at ASC`,
+           COALESCE(bu.role, su.role) AS role,
+           COALESCE(bu.created_at, su.created_at) AS created_at
+         FROM users u
+         LEFT JOIN shop_users su
+           ON su.user_id = u.id
+          AND su.shop_id = $1
+         LEFT JOIN business_users bu
+           ON bu.user_id = u.id
+          AND bu.business_id = (
+            SELECT business_id
+            FROM shops
+            WHERE id = $1
+          )
+          AND bu.status = 'active'
+         WHERE su.user_id IS NOT NULL
+            OR bu.user_id IS NOT NULL
+         ORDER BY COALESCE(bu.created_at, su.created_at) ASC`,
         [req.params.shopId]
       );
 
