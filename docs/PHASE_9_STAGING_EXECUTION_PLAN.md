@@ -102,3 +102,14 @@ Added migration `004_staff_branch_assignment_history.sql`; it is not applied any
 - Adds an owner-only assignment history table showing staff email, source/destination branches, prior approval state, retained/revoked source access and timestamp.
 - Adds validation tests for the default revoke behavior, explicit retention, and invalid retention flags.
 - Migration 004 now includes the audit flag. It remains unapplied; update the staging database from a fresh verified restore before any deployment.
+
+
+### Phase 10 staging checks to add
+
+- Confirm default move revokes old branch access immediately after commit.
+- Confirm explicit source-access retention creates a second branch membership and does not revoke the original.
+- Confirm the destination approval record exactly preserves pending/approved/rejected state and review metadata.
+- Confirm a pending staff member remains blocked from both branches until owner approval.
+- Confirm history records the retention choice and is visible only to the business owner.
+- Confirm a two-person swap remains atomic and a failed second assignment rolls back the first.
+- Verify migration 004 on a restored staging database before deploying the API/UI.
