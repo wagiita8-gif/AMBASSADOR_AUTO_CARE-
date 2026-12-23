@@ -350,7 +350,10 @@ module.exports = function createBusinessRouter({ pool, authenticateToken, create
          LEFT JOIN business_users bu
            ON bu.business_id = b.id AND bu.user_id = $1 AND bu.status = 'active'
          LEFT JOIN shop_users su ON su.shop_id = s.id AND su.user_id = $1
+         LEFT JOIN staff_account_approvals sa
+           ON sa.shop_id = s.id AND sa.user_id = $1
          WHERE s.archived_at IS NULL
+           AND (COALESCE(bu.role, su.role) <> 'staff' OR sa.status = 'approved')
            AND ((b.id IS NOT NULL AND b.status = 'active' AND (bu.id IS NOT NULL OR su.id IS NOT NULL))
              OR (s.business_id IS NULL AND su.id IS NOT NULL))
          ORDER BY b.name ASC NULLS LAST, s.name ASC`,
