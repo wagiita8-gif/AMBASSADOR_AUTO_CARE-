@@ -163,7 +163,7 @@ Rollback must be documented for every migration. Never drop or rewrite historica
 - Phase 1: business tables, safe Ambassadors backfill, business membership and tenant-aware session API.
 - Phase 2: multi-branch listing/switcher, role enforcement and branch-specific POS data context.
 - Phase 3: self-service business registration and first-branch creation.
-- Phase 4: invitation creation, single-use redemption, cancellation and branch archival.
+- Phase 4: one-time invitations for already-opened unlinked branches, separate cancellation codes, one-time removal confirmation codes and soft archival.
 - Phase 5: feature settings and business/branch branding.
 - Phase 6: offline multi-branch isolation/idempotent sync hardening.
 - Phase 7: end-to-end regression tests and controlled rollout.
@@ -191,3 +191,14 @@ Rollback must be documented for every migration. Never drop or rewrite historica
 
 ---
 This file records the product and technical direction agreed in conversation. It is not a production migration script and does not change the live database or deployment.
+
+
+## Phase 4 implementation notes
+
+- Business owners/managers can create a branch invitation. The invitation code is single-use and has no automatic expiry.
+- A separate cancellation code is returned once with the invitation; it can cancel only that still-pending invitation.
+- Redemption must be performed by an owner/manager already assigned to the unlinked branch. The branch must have no business assignment and must not be archived. This prevents invitations from moving a branch out of another business.
+- Successful redemption attaches the branch to the inviting business and grants the redeeming branch manager business-manager membership. Existing shop users and historical records are retained.
+- Branch removal is a soft archive, not a DELETE. It requires a separately generated, single-use confirmation code that expires after 15 minutes. A business must retain at least one active branch.
+- Archived branches are excluded from platform sessions and blocked by shop authorization middleware.
+- Migration `002_branch_management.sql` adds the invitation/challenge tables and `shops.archived_at`. It has not been run against any database.
