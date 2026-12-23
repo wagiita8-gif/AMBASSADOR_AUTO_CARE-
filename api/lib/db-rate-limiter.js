@@ -32,12 +32,12 @@ function createDbRateLimiter({ pool, secret, scope, maxRequests, windowMs, key }
              WHEN api_rate_limits.window_started_at <= NOW() - ($3::bigint * INTERVAL '1 millisecond')
              THEN 1 ELSE api_rate_limits.request_count + 1 END,
            window_started_at = CASE
-             WHEN api_rate_limits.window_started_at <= NOW() - ($4::bigint * INTERVAL '1 millisecond')
+             WHEN api_rate_limits.window_started_at <= NOW() - ($3::bigint * INTERVAL '1 millisecond')
              THEN NOW() ELSE api_rate_limits.window_started_at END,
            updated_at = NOW()
          RETURNING request_count,
            GREATEST(1, CEIL(EXTRACT(EPOCH FROM (
-             window_started_at + ($4::bigint * INTERVAL '1 millisecond') - NOW()
+             window_started_at + ($3::bigint * INTERVAL '1 millisecond') - NOW()
            ))))::integer AS retry_after_seconds`,
         [scope, keyHash, windowMs]
       );
