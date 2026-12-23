@@ -480,6 +480,30 @@ app.post(
         [req.params.shopId, user.rows[0].id, role]
       );
 
+      if (role === "manager") {
+        const shopBusiness = await client.query(
+          `SELECT business_id
+           FROM shops
+           WHERE id = $1
+           FOR SHARE`,
+          [req.params.shopId]
+        );
+
+        const businessId = shopBusiness.rows[0]?.business_id;
+
+        if (businessId) {
+          await client.query(
+            `INSERT INTO business_users (business_id, user_id, role)
+             VALUES ($1, $2, 'manager')
+             ON CONFLICT (business_id, user_id)
+             DO UPDATE SET role = 'manager',
+                           status = 'active',
+                           updated_at = NOW()`,
+            [businessId, user.rows[0].id]
+          );
+        }
+      }
+
       await client.query("COMMIT");
       transactionStarted = false;
 
