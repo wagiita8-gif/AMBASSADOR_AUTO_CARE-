@@ -44,6 +44,16 @@ const loginIpLimit = createDbRateLimiter({
   maxRequests: 40, windowMs: 15 * 60 * 1000,
   key: req => req.ip || req.socket?.remoteAddress || "unknown"
 });
+const authActionIpLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-action-ip",
+  maxRequests: 10, windowMs: 60 * 60 * 1000,
+  key: req => req.ip || req.socket?.remoteAddress || "unknown"
+});
+const authActionAccountLimit = createDbRateLimiter({
+  pool, secret: rateLimitSecret, scope: "auth-action-account-ip",
+  maxRequests: 4, windowMs: 60 * 60 * 1000,
+  key: req => `${req.ip || req.socket?.remoteAddress || "unknown"}:${typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "missing"}`
+});
 const loginAccountLimit = createDbRateLimiter({
   pool, secret: rateLimitSecret, scope: "auth-login-account-ip",
   maxRequests: 8, windowMs: 15 * 60 * 1000,
@@ -408,6 +418,10 @@ app.post("/api/auth/login", loginIpLimit, loginAccountLimit, async (req, res) =>
       return res.status(401).json({
         error: "Invalid email or password"
       });
+    }
+
+    if (!user.email_verified_at) {
+      return res.status(403).json({ error: "Please verify your email address before signing in. You can request a new verification email." });
     }
 
     const token = createToken(user.id);
@@ -1552,7 +1566,7 @@ const createBusinessRouter = require("./routes/businesses");
 
 app.use(
   "/api/auth",
-  createBusinessRouter({ pool, authenticateToken, createToken, registerIpLimit, registerAccountLimit })
+  createBusinessRouter({ pool, authenticateToken, createToken, registerIpLimit, registerAccountLimit, authActionIpLimit, authActionAccountLimit })
 );
 
 // --------------------------------------------------
