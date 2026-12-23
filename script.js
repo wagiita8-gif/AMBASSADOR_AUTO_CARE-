@@ -1062,6 +1062,17 @@ async function loadBusinessProfile() {
     $('businessProfileLocation').value = location.address || location.city || '';
     $('businessProfileColour').value = /^#[0-9a-f]{6}$/i.test(brand.primaryColor || '') ? brand.primaryColor : '#16a34a';
     $('businessProfileReceipt').value = brand.receiptFooter || '';
+    const billingInfo = $('businessBillingInfo');
+    if (billingInfo) {
+      if (business.billing_exempt) {
+        billingInfo.textContent = 'Access: permanently free (founding Ambassadors business account).';
+      } else if (business.trial_ends_at) {
+        const end = new Date(business.trial_ends_at);
+        billingInfo.textContent = `Access: ${business.billing_status || 'trial'} · trial ends ${end.toLocaleDateString()} · monthly price not yet configured.`;
+      } else {
+        billingInfo.textContent = `Access: ${business.billing_status || 'trial'}.`;
+      }
+    }
     message.textContent = `Business ID: ${business.id}. This ID stays the same if the business name changes.`;
   } catch (error) {
     message.textContent = error.message || 'Could not load business profile.';
