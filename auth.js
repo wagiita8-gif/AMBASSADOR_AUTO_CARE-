@@ -257,8 +257,9 @@
   const forgotPasswordButton = document.getElementById('authForgotPassword');
   const resendVerificationButton = document.getElementById('authResendVerification');
   const resetForm = document.getElementById('authResetForm');
-  let resetToken = new URLSearchParams(window.location.search).get('resetToken');
-  const verificationToken = new URLSearchParams(window.location.search).get('verifyToken');
+  const authLinkParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  let resetToken = authLinkParams.get('resetToken') || new URLSearchParams(window.location.search).get('resetToken');
+  const verificationToken = authLinkParams.get('verifyToken') || new URLSearchParams(window.location.search).get('verifyToken');
 
   async function authAction(path, body) {
     const response = await fetch(API_BASE + '/api/auth/' + path, {
