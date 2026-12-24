@@ -5113,7 +5113,7 @@ async function updateConnectionStatus() {
 
   try {
     const response = await fetch(
-      'https://ambassador-auto-care.onrender.com/api/health',
+      `${API_BASE}/api/health`,
       { cache: 'no-store' }
     );
 
