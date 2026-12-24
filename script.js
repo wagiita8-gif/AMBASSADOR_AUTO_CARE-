@@ -462,6 +462,21 @@ function getAuth() {
   return auth;
 }
 
+// Keep the staff menu in sync with the active branch's verified role.
+// Run this before other authentication work so an unrelated startup error
+// cannot leave an authorized Owner or Manager without the navigation item.
+function updateStaffNavigation() {
+  const role = String(getAuth()?.role || '').trim().toLowerCase();
+  const canManageStaff = ['owner', 'manager'].includes(role);
+
+  ['staffNavItem', 'staffMobileNavItem'].forEach(id => {
+    const item = $(id);
+    if (item) item.hidden = !canManageStaff;
+  });
+
+  return canManageStaff;
+}
+
 // --------------------------------------------------
 // LOAD CLOUD PRODUCTS
 // --------------------------------------------------
@@ -1000,6 +1015,7 @@ document.addEventListener('pos:logout', () => {
 });
 
 document.addEventListener('pos:shop-changed', async () => {
+  updateStaffNavigation();
   // A branch switch is a full workspace switch, not just a header update.
   // Load that branch's isolated local data before refreshing its cloud records.
   activateShopDatabase();
@@ -1029,22 +1045,21 @@ document.addEventListener('pos:shop-changed', async () => {
 });
 
 document.addEventListener('pos:authenticated', async () => {
+  // Reveal/hide role-based navigation before running any other startup work.
+  const canManageStaff = updateStaffNavigation();
+
+  if (canManageStaff) {
+    loadStaff().catch(error => {
+      const message = $('staffMessage');
+      if (message) message.textContent = error.message;
+    });
+  }
+
   activateShopDatabase();
   applyBusinessAccountSettings();
   loadBusinessProfile();
   activateAccountCart();
   render();
-    const role = String(getAuth()?.role || '').toLowerCase();
-  const canManageStaff = ['owner', 'manager'].includes(role);
-
-  $('staffNavItem').hidden = !canManageStaff;
-  $('staffMobileNavItem').hidden = !canManageStaff;
-
-  if (canManageStaff) {
-    loadStaff().catch(error => {
-      $('staffMessage').textContent = error.message;
-    });
-  }
   updateConnectionStatus();
 
     await Promise.all([
@@ -5194,8 +5209,10 @@ render();
 updateConnectionStatus();
       
 if (getAuth()) {
+  updateStaffNavigation();
   startCloudSync();
 }
+window.addEventListener('pageshow', updateStaffNavigation);
     
 
 // --------------------------------------------------
