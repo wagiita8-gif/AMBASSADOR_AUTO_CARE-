@@ -321,3 +321,11 @@
 
 
 [hidden]{display:none!important}
+
+/* Product catalogue pagination */
+.product-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 8px 2px;border-top:1px solid var(--line);margin-top:8px}
+.product-page-status{font-size:11px;color:var(--muted);font-weight:650}
+.product-page-actions{display:flex;align-items:center;gap:8px}
+.product-page-actions .btn{white-space:nowrap}
+.product-page-actions .btn:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:620px){.product-pagination{align-items:stretch;flex-direction:column}.product-page-actions{display:grid;grid-template-columns:1fr 1fr}.product-page-actions .btn{padding:11px 8px}}

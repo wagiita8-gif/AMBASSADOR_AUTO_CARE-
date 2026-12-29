@@ -4218,6 +4218,86 @@ async function adjustStock(id) {
 // --------------------------------------------------
 // MAIN RENDER
 // --------------------------------------------------
+let productPage = 1;
+const PRODUCT_PAGE_SIZE = 20;
+
+function renderProductsPage() {
+  const searchTerm = ($('productSearch')?.value || '').trim().toLowerCase();
+
+  const filteredProducts = db.products.filter(product => {
+    const preferredLink = (product.supplierLinks || []).find(
+      link => link.status === 'preferred'
+    );
+    const preferredSupplier = db.suppliers.find(
+      supplier => supplier.id === preferredLink?.supplierId
+    );
+
+    const searchableText = [
+      product.name,
+      product.sku,
+      product.barcode,
+      product.category,
+      preferredSupplier?.name
+    ].filter(Boolean).join(' ').toLowerCase();
+
+    return searchableText.includes(searchTerm);
+  });
+
+  const pageCount = Math.max(
+    1,
+    Math.ceil(filteredProducts.length / PRODUCT_PAGE_SIZE)
+  );
+  productPage = Math.min(Math.max(productPage, 1), pageCount);
+
+  const startIndex = (productPage - 1) * PRODUCT_PAGE_SIZE;
+  const visibleProducts = filteredProducts.slice(
+    startIndex,
+    startIndex + PRODUCT_PAGE_SIZE
+  );
+
+  $('productRows').innerHTML = visibleProducts.map(p => {
+    const pref = (p.supplierLinks || []).find(
+      l => l.status === 'preferred'
+    );
+
+    const s = db.suppliers.find(x => x.id === pref?.supplierId);
+
+    return `
+      <tr>
+        <td><b>${esc(p.name)}</b><span class="sub">${esc(p.category)}</span></td>
+        <td>${esc(p.sku)}</td>
+        <td>${esc(p.barcode || '—')}</td>
+        <td>${esc(p.category)}</td>
+        <td>${money(p.cost)}</td>
+        <td>${money(p.price)}</td>
+        <td>${p.stock}</td>
+        <td>
+          ${s ? `<b>${esc(s.name)}</b><span class="sub">${money(pref.price)} buying</span>` : 'Not set'}
+          <br>
+          <button class="mini" style="margin-top:4px" onclick="manageProductSuppliers('${p.id}')">Manage</button>
+        </td>
+        <td>
+          <div class="actions">
+            <button class="mini" onclick="productForm('${p.id}')">Edit</button>
+            <button class="mini" onclick="deleteProduct('${p.id}')">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('') || emptyRow(9, searchTerm ? 'No products match your search.' : 'No products yet.');
+
+  const firstItem = filteredProducts.length ? startIndex + 1 : 0;
+  const lastItem = Math.min(startIndex + PRODUCT_PAGE_SIZE, filteredProducts.length);
+  $('productPageStatus').textContent =
+    `Showing ${firstItem}–${lastItem} of ${filteredProducts.length} products · Page ${productPage} of ${pageCount}`;
+
+  const previousButton = $('productPagination').querySelector('[data-product-page="prev"]');
+  const nextButton = $('productPagination').querySelector('[data-product-page="next"]');
+  previousButton.disabled = productPage <= 1;
+  nextButton.disabled = productPage >= pageCount;
+  $('productPagination').hidden = filteredProducts.length === 0;
+}
+
 function renderSaleCustomerOptions() {
   const select = $('saleCustomer');
   if (!select) return;
@@ -4295,36 +4375,7 @@ function render() {
     p => p.stock <= p.reorder
   ).length;
 
-  $('productRows').innerHTML = db.products.map(p => {
-    const pref = (p.supplierLinks || []).find(
-      l => l.status === 'preferred'
-    );
-
-    const s = db.suppliers.find(x => x.id === pref?.supplierId);
-
-    return `
-      <tr>
-        <td><b>${esc(p.name)}</b><span class="sub">${esc(p.category)}</span></td>
-        <td>${esc(p.sku)}</td>
-        <td>${esc(p.barcode || '—')}</td>
-        <td>${esc(p.category)}</td>
-        <td>${money(p.cost)}</td>
-        <td>${money(p.price)}</td>
-        <td>${p.stock}</td>
-        <td>
-          ${s ? `<b>${esc(s.name)}</b><span class="sub">${money(pref.price)} buying</span>` : 'Not set'}
-          <br>
-          <button class="mini" style="margin-top:4px" onclick="manageProductSuppliers('${p.id}')">Manage</button>
-        </td>
-        <td>
-          <div class="actions">
-            <button class="mini" onclick="productForm('${p.id}')">Edit</button>
-            <button class="mini" onclick="deleteProduct('${p.id}')">Delete</button>
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join('') || emptyRow(9,'No products yet.');
+  renderProductsPage();
 
   $('inventoryRows').innerHTML = db.products.map(p => `
     <tr>
@@ -4703,13 +4754,22 @@ function purchaseDetails(id) {
 // SEARCH
 // --------------------------------------------------
 
-$('productSearch').oninput = e => {
-  const q = e.target.value.toLowerCase();
-
-  document.querySelectorAll('#productRows tr').forEach(r =>
-    r.style.display = r.innerText.toLowerCase().includes(q) ? '' : 'none'
-  );
+$('productSearch').oninput = () => {
+  productPage = 1;
+  renderProductsPage();
 };
+
+$('productPagination').addEventListener('click', event => {
+  const button = event.target.closest('[data-product-page]');
+  if (!button || button.disabled) return;
+
+  productPage += button.dataset.productPage === 'next' ? 1 : -1;
+  renderProductsPage();
+  document.querySelector('#page-products .tablewrap')?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start'
+  });
+});
 
 // --------------------------------------------------
 // CASH REGISTER
