@@ -1693,6 +1693,8 @@ function go(p) {
 
   if (p === 'sales') renderSaleProducts();
 
+  if (p === 'inventory') loadInventoryFlow();
+
   if (p === 'reports') {
     if (typeof window.loadAnalyticsDashboard === 'function') {
       window.loadAnalyticsDashboard();
@@ -4412,8 +4414,6 @@ function render() {
   ).length;
 
   renderProductsPage();
-
-  if ($('inventoryMovementRows')) loadInventoryFlow();
 
   $('inventoryRows').innerHTML = db.products.map(p => `
     <tr>
