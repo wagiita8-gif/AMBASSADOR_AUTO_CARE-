@@ -1137,7 +1137,7 @@ app.post(
           ) VALUES ($1, $2, $3, $4, $5, $6)`,
           [shopId, productId, req.user.userId,
             stockDifference > 0 ? "stock_adjustment_in" : "stock_adjustment_out",
-            Math.abs(stockDifference), `Physical count: ${reason.trim()}`]
+            Math.abs(stockDifference), `Stock adjustment ID: ${adjustmentResult.rows[0].id}`]
         );
       }
 
@@ -1225,7 +1225,7 @@ app.get("/api/shops/:shopId/inventory/flow", authenticateToken,
     const { shopId } = req.params;
     const from = req.query.from || null;
     const to = req.query.to || null;
-    const datePattern = /^\\d{4}-\\d{2}-\\d{2}$/;
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
     if ((from && !datePattern.test(from)) || (to && !datePattern.test(to)) ||
         (from && to && from > to)) {
       return res.status(400).json({ error: "Invalid inventory date range." });
@@ -1237,7 +1237,7 @@ app.get("/api/shops/:shopId/inventory/flow", authenticateToken,
                   sm.movement_type, sm.quantity, sm.unit_cost, sm.unit_price,
                   sm.supplier_name, sm.notes, sm.created_at, u.email AS recorded_by,
                   CASE
-                    WHEN sm.movement_type IN ('purchase','sale_return','sale_void',
+                    WHEN sm.movement_type IN ('purchase','opening_stock','sale_return','sale_void',
                       'transfer_return','transfer_cancel','stock_adjustment_in') THEN 'in'
                     WHEN sm.movement_type IN ('sale','transfer','stock_adjustment_out') THEN 'out'
                     ELSE 'other'
@@ -1332,24 +1332,29 @@ if (
 
     try {
       const result = await pool.query(
-           `INSERT INTO products (
-          shop_id,
-          sku,
-          name,
-          selling_price,
-          cost_price,
-          quantity
-        )
-        VALUES ($1, $2, $3, $4, $5, $6)
-        RETURNING id, sku, name, selling_price,
-                  cost_price, quantity, created_at, updated_at`,
+        `WITH new_product AS (
+           INSERT INTO products (
+             shop_id, sku, name, selling_price, cost_price, quantity
+           )
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING *
+         ),
+         opening_movement AS (
+           INSERT INTO stock_movements (
+             shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes
+           )
+           SELECT shop_id, id, $7, 'opening_stock', quantity, cost_price,
+                  'Opening stock for newly created product'
+           FROM new_product
+           WHERE quantity > 0
+           RETURNING product_id
+         )
+         SELECT id, sku, name, selling_price, cost_price, quantity,
+                created_at, updated_at
+         FROM new_product`,
         [
-          shopId,
-          sku.trim(),
-          name.trim(),
-          sellingPrice,
-          initialCostPrice,
-          initialQuantity
+          shopId, sku.trim(), name.trim(), sellingPrice,
+          initialCostPrice, initialQuantity, req.user.userId
         ]
       );
 
