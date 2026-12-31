@@ -37,6 +37,57 @@ function isValidDateOnly(value) {
 // --------------------------------------------------
 
 async function initializeTransferTables(pool) {
+  // Expand the existing movement enum/check rules before writing transfer,
+  // opening-balance or stock-count movement types.
+  await pool.query(`
+    ALTER TABLE stock_movements
+      DROP CONSTRAINT IF EXISTS purchase_cost_required,
+      DROP CONSTRAINT IF EXISTS sale_price_required,
+      DROP CONSTRAINT IF EXISTS stock_movements_check,
+      DROP CONSTRAINT IF EXISTS stock_movements_movement_type_check;
+
+    ALTER TABLE stock_movements
+      ADD CONSTRAINT stock_movements_movement_type_check
+      CHECK (movement_type IN (
+        'purchase', 'sale', 'sale_void', 'sale_return',
+        'transfer', 'transfer_return', 'transfer_cancel',
+        'stock_adjustment_in', 'stock_adjustment_out', 'opening_stock'
+      ));
+
+    ALTER TABLE stock_movements
+      ADD CONSTRAINT purchase_cost_required CHECK (
+        (movement_type = 'purchase' AND unit_cost IS NOT NULL AND unit_cost > 0)
+        OR (movement_type IN ('sale', 'sale_void', 'sale_return') AND unit_cost IS NULL)
+        OR (movement_type IN (
+          'transfer', 'transfer_return', 'transfer_cancel',
+          'stock_adjustment_in', 'stock_adjustment_out', 'opening_stock'
+        ) AND unit_cost IS NOT NULL AND unit_cost >= 0)
+      );
+
+    ALTER TABLE stock_movements
+      ADD CONSTRAINT sale_price_required CHECK (
+        (movement_type IN ('sale', 'sale_void', 'sale_return')
+          AND unit_price IS NOT NULL AND unit_price > 0)
+        OR (movement_type = 'purchase' AND unit_price IS NULL)
+        OR (movement_type IN (
+          'transfer', 'transfer_return', 'transfer_cancel',
+          'stock_adjustment_in', 'stock_adjustment_out', 'opening_stock'
+        ) AND unit_price IS NULL)
+      );
+
+    ALTER TABLE stock_movements
+      ADD CONSTRAINT stock_movements_check CHECK (
+        (movement_type = 'purchase'
+          AND supplier_name IS NOT NULL AND TRIM(supplier_name) <> '')
+        OR (movement_type IN ('sale', 'sale_void', 'sale_return')
+          AND supplier_name IS NULL)
+        OR (movement_type IN (
+          'transfer', 'transfer_return', 'transfer_cancel',
+          'stock_adjustment_in', 'stock_adjustment_out', 'opening_stock'
+        ) AND supplier_name IS NULL)
+      );
+  `);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS stock_transfers (
       id UUID PRIMARY KEY,
