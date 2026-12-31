@@ -403,6 +403,17 @@ router.post('/transfers/:transferId/returns', async (req, res) => {
         error.status = 409;
         throw error;
       }
+
+      await client.query(
+        `INSERT INTO stock_movements (
+          shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes
+        )
+        SELECT $1, $2, $3, 'transfer_return', $4, i.unit_cost, $5
+        FROM stock_transfer_items i
+        WHERE i.transfer_id = $6 AND i.product_id = $2 AND i.shop_id = $1`,
+        [req.shopId, item.productId, req.user.userId, item.quantity,
+          `Return from Balozi: ${reason.trim()}`, transferId]
+      );
     }
 
     await client.query('COMMIT');
@@ -495,10 +506,17 @@ router.patch('/transfers/:transferId/cancel', async (req, res) => {
     }
 
     const itemsResult = await client.query(
-      `SELECT product_id, quantity
-       FROM stock_transfer_items
-       WHERE transfer_id = $1 AND shop_id = $2
-       ORDER BY product_id`,
+      `SELECT i.product_id, i.quantity, i.unit_cost,
+              GREATEST(i.quantity - COALESCE((
+                SELECT SUM(ri.quantity)
+                FROM stock_transfer_return_items ri
+                WHERE ri.transfer_id = i.transfer_id
+                  AND ri.product_id = i.product_id
+                  AND ri.shop_id = i.shop_id
+              ), 0), 0) AS outstanding_quantity
+       FROM stock_transfer_items i
+       WHERE i.transfer_id = $1 AND i.shop_id = $2
+       ORDER BY i.product_id`,
       [transferId, req.shopId]
     );
 
@@ -509,12 +527,14 @@ router.patch('/transfers/:transferId/cancel', async (req, res) => {
     }
 
     for (const item of itemsResult.rows) {
+      const outstanding = Number(item.outstanding_quantity || 0);
+      if (outstanding <= 0) continue;
       const restored = await client.query(
         `UPDATE products
          SET quantity = quantity + $1
          WHERE id = $2 AND shop_id = $3
          RETURNING id`,
-        [Number(item.quantity), item.product_id, req.shopId]
+        [outstanding, item.product_id, req.shopId]
       );
 
       if (restored.rows.length !== 1) {
@@ -524,6 +544,14 @@ router.patch('/transfers/:transferId/cancel', async (req, res) => {
         error.status = 409;
         throw error;
       }
+
+      await client.query(
+        `INSERT INTO stock_movements (
+          shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes
+        ) VALUES ($1, $2, $3, 'transfer_cancel', $4, $5, $6)`,
+        [req.shopId, item.product_id, req.user.userId, outstanding,
+          Number(item.unit_cost || 0), `Transfer cancellation: ${reason.trim()}`]
+      );
     }
 
     await client.query(
@@ -774,6 +802,13 @@ router.post('/transfers', async (req, res) => {
         ]
       );
 
+      await client.query(
+        `INSERT INTO stock_movements (
+          shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes
+        ) VALUES ($1, $2, $3, 'transfer', $4, $5, $6)`,
+        [req.shopId, item.productId, req.user.userId, item.quantity,
+          item.unitCost, `Transfer to ${DESTINATION_SHOP}: ${transferDate}`]
+      );
       savedItems.push({
         productName: product.name,
         quantity: item.quantity,
