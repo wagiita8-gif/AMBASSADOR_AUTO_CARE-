@@ -112,6 +112,63 @@ async function initializeTransferTables(pool) {
       ON stock_transfer_return_items(transfer_id, product_id);
   `);
 }
+  await pool.query(`
+    INSERT INTO stock_movements (
+      shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes, created_at
+    )
+    SELECT i.shop_id, i.product_id, st.created_by, 'transfer', i.quantity,
+           i.unit_cost, 'Transfer ID: ' || st.id::text, st.created_at
+    FROM stock_transfer_items i
+    JOIN stock_transfers st ON st.id = i.transfer_id
+    WHERE NOT EXISTS (
+      SELECT 1 FROM stock_movements sm
+      WHERE sm.shop_id = i.shop_id AND sm.product_id = i.product_id
+        AND sm.movement_type = 'transfer'
+        AND sm.notes = 'Transfer ID: ' || st.id::text
+    );
+
+    INSERT INTO stock_movements (
+      shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes, created_at
+    )
+    SELECT ri.shop_id, ri.product_id, r.created_by, 'transfer_return', ri.quantity,
+           i.unit_cost, 'Transfer return item: ' || ri.id::text, r.created_at
+    FROM stock_transfer_return_items ri
+    JOIN stock_transfer_returns r ON r.id = ri.return_id
+    JOIN stock_transfer_items i
+      ON i.transfer_id = ri.transfer_id AND i.product_id = ri.product_id
+    WHERE NOT EXISTS (
+      SELECT 1 FROM stock_movements sm
+      WHERE sm.shop_id = ri.shop_id AND sm.product_id = ri.product_id
+        AND sm.movement_type = 'transfer_return'
+        AND sm.notes = 'Transfer return item: ' || ri.id::text
+    );
+
+    INSERT INTO stock_movements (
+      shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes, created_at
+    )
+    SELECT i.shop_id, i.product_id, st.canceled_by, 'transfer_cancel',
+           GREATEST(i.quantity - COALESCE((
+             SELECT SUM(ri.quantity)
+             FROM stock_transfer_return_items ri
+             WHERE ri.transfer_id = i.transfer_id AND ri.product_id = i.product_id
+           ), 0), 0),
+           i.unit_cost, 'Transfer cancellation item: ' || i.id::text, st.canceled_at
+    FROM stock_transfer_items i
+    JOIN stock_transfers st ON st.id = i.transfer_id
+    WHERE st.canceled_at IS NOT NULL
+      AND i.quantity > COALESCE((
+        SELECT SUM(ri.quantity)
+        FROM stock_transfer_return_items ri
+        WHERE ri.transfer_id = i.transfer_id AND ri.product_id = i.product_id
+      ), 0)
+      AND NOT EXISTS (
+        SELECT 1 FROM stock_movements sm
+        WHERE sm.shop_id = i.shop_id AND sm.product_id = i.product_id
+          AND sm.movement_type = 'transfer_cancel'
+          AND sm.notes = 'Transfer cancellation item: ' || i.id::text
+      );
+  `);
+
 // --------------------------------------------------
 // GET TRANSFER REGISTER
 // --------------------------------------------------
@@ -412,7 +469,7 @@ router.post('/transfers/:transferId/returns', async (req, res) => {
         FROM stock_transfer_items i
         WHERE i.transfer_id = $6 AND i.product_id = $2 AND i.shop_id = $1`,
         [req.shopId, item.productId, req.user.userId, item.quantity,
-          `Return from Balozi: ${reason.trim()}`, transferId]
+          `Transfer return item: ${returnId}:${item.productId} — ${reason.trim()}`, transferId]
       );
     }
 
@@ -506,7 +563,7 @@ router.patch('/transfers/:transferId/cancel', async (req, res) => {
     }
 
     const itemsResult = await client.query(
-      `SELECT i.product_id, i.quantity, i.unit_cost,
+      `SELECT i.id AS transfer_item_id, i.product_id, i.quantity, i.unit_cost,
               GREATEST(i.quantity - COALESCE((
                 SELECT SUM(ri.quantity)
                 FROM stock_transfer_return_items ri
@@ -550,7 +607,7 @@ router.patch('/transfers/:transferId/cancel', async (req, res) => {
           shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes
         ) VALUES ($1, $2, $3, 'transfer_cancel', $4, $5, $6)`,
         [req.shopId, item.product_id, req.user.userId, outstanding,
-          Number(item.unit_cost || 0), `Transfer cancellation: ${reason.trim()}`]
+          Number(item.unit_cost || 0), `Transfer cancellation item: ${item.transfer_item_id || item.product_id} — ${reason.trim()}`]
       );
     }
 
@@ -807,7 +864,7 @@ router.post('/transfers', async (req, res) => {
           shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes
         ) VALUES ($1, $2, $3, 'transfer', $4, $5, $6)`,
         [req.shopId, item.productId, req.user.userId, item.quantity,
-          item.unitCost, `Transfer to ${DESTINATION_SHOP}: ${transferDate}`]
+          item.unitCost, `Transfer ID: ${transferId}`]
       );
       savedItems.push({
         productName: product.name,
