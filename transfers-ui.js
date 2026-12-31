@@ -138,10 +138,22 @@
         price: Number(product.selling_price || 0)
       }));
 
+      // Keep the main Products catalogue in sync with the same authoritative
+      // cloud stock response after transfers, returns, and cancellations.
+      // The transfer dropdown has its own data cache; refreshing only that
+      // cache leaves the main catalogue showing the pre-transfer quantity.
+      const mainCatalogueSynced =
+        typeof window.loadCloudProducts === 'function'
+          ? await window.loadCloudProducts(true)
+          : false;
+
       refreshProductOptions();
 
       $('transferStatus').textContent =
-        `${transferProducts.length} cloud products available for transfer.`;
+        `${transferProducts.length} cloud products available for transfer.` +
+        (mainCatalogueSynced
+          ? ' Main Products catalogue refreshed.'
+          : ' Main Products catalogue refresh failed; reload the Products page.');
 
       return true;
 
