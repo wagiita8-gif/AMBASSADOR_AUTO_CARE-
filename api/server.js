@@ -1129,6 +1129,18 @@ app.post(
         ]
       );
 
+      const stockDifference = physicalQuantity - systemQuantity;
+      if (stockDifference !== 0) {
+        await client.query(
+          `INSERT INTO stock_movements (
+            shop_id, product_id, user_id, movement_type, quantity, notes
+          ) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [shopId, productId, req.user.userId,
+            stockDifference > 0 ? "stock_adjustment_in" : "stock_adjustment_out",
+            Math.abs(stockDifference), `Physical count: ${reason.trim()}`]
+        );
+      }
+
       await client.query("COMMIT");
       transactionStarted = false;
 
@@ -1204,6 +1216,52 @@ app.get(
     }
   }
 );
+
+// --------------------------------------------------
+// INVENTORY FLOW — CLOUD STOCK INLETS AND OUTLETS
+// --------------------------------------------------
+app.get("/api/shops/:shopId/inventory/flow", authenticateToken,
+  requireShopRole(["owner", "manager", "staff"]), async (req, res) => {
+    const { shopId } = req.params;
+    const from = req.query.from || null;
+    const to = req.query.to || null;
+    const datePattern = /^\\d{4}-\\d{2}-\\d{2}$/;
+    if ((from && !datePattern.test(from)) || (to && !datePattern.test(to)) ||
+        (from && to && from > to)) {
+      return res.status(400).json({ error: "Invalid inventory date range." });
+    }
+    try {
+      const result = await pool.query(
+        `SELECT sm.id, sm.product_id, p.name AS product_name, p.sku,
+                sm.movement_type, sm.quantity, sm.unit_cost, sm.unit_price,
+                sm.supplier_name, sm.notes, sm.created_at, u.email AS recorded_by,
+                CASE
+                  WHEN sm.movement_type IN ('purchase','sale_return','sale_void',
+                    'transfer_return','transfer_cancel','stock_adjustment_in') THEN 'in'
+                  WHEN sm.movement_type IN ('sale','transfer','stock_adjustment_out') THEN 'out'
+                  ELSE 'other'
+                END AS flow_direction
+         FROM stock_movements sm
+         JOIN products p ON p.id = sm.product_id AND p.shop_id = sm.shop_id
+         LEFT JOIN users u ON u.id = sm.user_id
+         WHERE sm.shop_id = $1
+           AND ($2::date IS NULL OR sm.created_at >= $2::date)
+           AND ($3::date IS NULL OR sm.created_at < $3::date + INTERVAL '1 day')
+         ORDER BY sm.created_at DESC LIMIT 500`,
+        [shopId, from, to]
+      );
+      const movements = result.rows;
+      const inlets = movements.filter(x => x.flow_direction === "in")
+        .reduce((n, x) => n + Number(x.quantity || 0), 0);
+      const outlets = movements.filter(x => x.flow_direction === "out")
+        .reduce((n, x) => n + Number(x.quantity || 0), 0);
+      return res.json({ inlets, outlets, netMovement: inlets - outlets,
+        movementCount: movements.length, movements });
+    } catch (error) {
+      console.error("Inventory flow error:", error.message);
+      return res.status(500).json({ error: "Could not load inventory flow." });
+    }
+  });
 
 // --------------------------------------------------
 // CREATE NEW PRODUCT
