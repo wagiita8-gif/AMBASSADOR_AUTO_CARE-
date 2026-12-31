@@ -1826,6 +1826,50 @@ async function startServer() {
             AND sm.notes = 'Stock adjustment ID: ' || sa.id::text
         )
     `);
+
+    // Reconstruct opening stock for legacy products from current cloud stock
+    // minus all movements already recorded. This is a one-time, idempotent
+    // opening balance; new products record their opening stock at creation.
+    await pool.query(`
+      INSERT INTO stock_movements (
+        shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes, created_at
+      )
+      SELECT p.shop_id, p.id, owner.user_id, 'opening_stock',
+             GREATEST(
+               p.quantity - COALESCE(movement_totals.net_movement, 0),
+               0
+             ),
+             p.cost_price,
+             'Opening stock balance ID: ' || p.id::text,
+             p.created_at
+      FROM products p
+      JOIN LATERAL (
+        SELECT su.user_id
+        FROM shop_users su
+        WHERE su.shop_id = p.shop_id AND su.role = 'owner'
+        ORDER BY su.created_at ASC
+        LIMIT 1
+      ) owner ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT
+          COALESCE(SUM(CASE
+            WHEN movement_type IN ('purchase','opening_stock','sale_return','sale_void',
+              'transfer_return','transfer_cancel','stock_adjustment_in')
+            THEN quantity
+            WHEN movement_type IN ('sale','transfer','stock_adjustment_out')
+            THEN -quantity
+            ELSE 0
+          END), 0) AS net_movement
+        FROM stock_movements
+        WHERE shop_id = p.shop_id AND product_id = p.id
+      ) movement_totals ON TRUE
+      WHERE p.quantity > COALESCE(movement_totals.net_movement, 0)
+        AND NOT EXISTS (
+          SELECT 1 FROM stock_movements sm
+          WHERE sm.shop_id = p.shop_id AND sm.product_id = p.id
+            AND sm.movement_type = 'opening_stock'
+        )
+    `);
     app.listen(PORT, () => {
       console.log(
         `Ambassadors Auto Care API running on port ${PORT}`
