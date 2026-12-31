@@ -111,7 +111,7 @@ async function initializeTransferTables(pool) {
     CREATE INDEX IF NOT EXISTS idx_transfer_return_items_transfer
       ON stock_transfer_return_items(transfer_id, product_id);
   `);
-}
+
   await pool.query(`
     INSERT INTO stock_movements (
       shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes, created_at
@@ -168,6 +168,7 @@ async function initializeTransferTables(pool) {
           AND sm.notes = 'Transfer cancellation item: ' || i.id::text
       );
   `);
+}
 
 // --------------------------------------------------
 // GET TRANSFER REGISTER
@@ -422,6 +423,7 @@ router.post('/transfers/:transferId/returns', async (req, res) => {
 
     for (const item of items) {
       const original = originalItems.get(item.productId);
+      const returnItemId = randomUUID();
 
       await client.query(
         `INSERT INTO stock_transfer_return_items (
@@ -435,7 +437,7 @@ router.post('/transfers/:transferId/returns', async (req, res) => {
          )
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
-          randomUUID(),
+          returnItemId,
           returnId,
           transferId,
           req.shopId,
@@ -469,7 +471,7 @@ router.post('/transfers/:transferId/returns', async (req, res) => {
         FROM stock_transfer_items i
         WHERE i.transfer_id = $6 AND i.product_id = $2 AND i.shop_id = $1`,
         [req.shopId, item.productId, req.user.userId, item.quantity,
-          `Transfer return item: ${returnId}:${item.productId} — ${reason.trim()}`, transferId]
+          `Transfer return item: ${returnItemId}`, transferId]
       );
     }
 
@@ -607,7 +609,7 @@ router.patch('/transfers/:transferId/cancel', async (req, res) => {
           shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes
         ) VALUES ($1, $2, $3, 'transfer_cancel', $4, $5, $6)`,
         [req.shopId, item.product_id, req.user.userId, outstanding,
-          Number(item.unit_cost || 0), `Transfer cancellation item: ${item.transfer_item_id || item.product_id} — ${reason.trim()}`]
+          Number(item.unit_cost || 0), `Transfer cancellation item: ${item.transfer_item_id}`]
       );
     }
 
