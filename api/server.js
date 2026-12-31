@@ -1133,8 +1133,10 @@ app.post(
       if (stockDifference !== 0) {
         await client.query(
           `INSERT INTO stock_movements (
-            shop_id, product_id, user_id, movement_type, quantity, notes
-          ) VALUES ($1, $2, $3, $4, $5, $6)`,
+            shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes
+          )
+          SELECT $1, $2, $3, $4, $5, cost_price, $6
+          FROM products WHERE id = $2 AND shop_id = $1`,
           [shopId, productId, req.user.userId,
             stockDifference > 0 ? "stock_adjustment_in" : "stock_adjustment_out",
             Math.abs(stockDifference), `Stock adjustment ID: ${adjustmentResult.rows[0].id}`]
@@ -1810,15 +1812,17 @@ async function startServer() {
 
     await pool.query(`
       INSERT INTO stock_movements (
-        shop_id, product_id, user_id, movement_type, quantity, notes, created_at
+        shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes, created_at
       )
       SELECT sa.shop_id, sa.product_id, sa.user_id,
              CASE WHEN sa.physical_quantity > sa.system_quantity
                THEN 'stock_adjustment_in' ELSE 'stock_adjustment_out' END,
              ABS(sa.physical_quantity - sa.system_quantity),
+             p.cost_price,
              'Stock adjustment ID: ' || sa.id::text,
              sa.created_at
       FROM stock_adjustments sa
+      JOIN products p ON p.id = sa.product_id AND p.shop_id = sa.shop_id
       WHERE sa.physical_quantity <> sa.system_quantity
         AND NOT EXISTS (
           SELECT 1 FROM stock_movements sm
