@@ -4345,6 +4345,41 @@ $('saleCustomer').addEventListener('change', () => {
       ) || null
     : null;
 });
+async function loadInventoryFlow() {
+  const auth = getAuth();
+  const rows = $('inventoryMovementRows');
+  if (!auth || !rows) return;
+  rows.innerHTML = '<tr><td colspan="6">Loading stock movements…</td></tr>';
+  try {
+    const response = await fetch(`${API_BASE}/api/shops/${auth.shopId}/inventory/flow`, {
+      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' },
+      cache: 'no-store'
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load stock movements.');
+    $('inventoryInlets').textContent = Number(data.inlets || 0).toLocaleString('en-KE');
+    $('inventoryOutlets').textContent = Number(data.outlets || 0).toLocaleString('en-KE');
+    $('inventoryNet').textContent = Number(data.netMovement || 0).toLocaleString('en-KE');
+    const labels = {
+      purchase: 'Purchase received', sale: 'Sale', sale_return: 'Customer return',
+      sale_void: 'Voided sale reversal', transfer: 'Transfer to Balozi',
+      transfer_return: 'Return from Balozi', transfer_cancel: 'Transfer cancellation',
+      stock_adjustment_in: 'Stock count increase', stock_adjustment_out: 'Stock count decrease'
+    };
+    rows.innerHTML = (data.movements || []).map(item => `<tr>
+      <td>${new Date(item.created_at).toLocaleString('en-KE')}</td>
+      <td><b>${esc(item.product_name)}</b><span class="sub">${esc(item.sku || '')}</span></td>
+      <td>${esc(labels[item.movement_type] || item.movement_type)}</td>
+      <td><span class="pill">${item.flow_direction === 'in' ? 'INLET' : item.flow_direction === 'out' ? 'OUTLET' : 'OTHER'}</span></td>
+      <td>${item.flow_direction === 'out' ? '−' : '+'}${Number(item.quantity || 0).toLocaleString('en-KE')}</td>
+      <td>${esc(item.notes || item.supplier_name || '—')}</td>
+    </tr>`).join('') || '<tr><td colspan="6">No stock movements recorded yet.</td></tr>';
+  } catch (error) {
+    rows.innerHTML = `<tr><td colspan="6">${esc(error.message)}</td></tr>`;
+    console.error('Inventory flow load failed:', error);
+  }
+}
+
 function render() {
   const today = new Date().toDateString();
 
@@ -4377,6 +4412,8 @@ function render() {
   ).length;
 
   renderProductsPage();
+
+  if ($('inventoryMovementRows')) loadInventoryFlow();
 
   $('inventoryRows').innerHTML = db.products.map(p => `
     <tr>
@@ -5253,6 +5290,8 @@ window.addEventListener('offline',updateConnectionStatus);
 // Sales history date-range controls.
 window.POS_SALES_HISTORY_FILTER = window.POS_SALES_HISTORY_FILTER || 'all';
 document.addEventListener('click', event => {
+  if (event.target?.id === 'refreshInventoryFlow') loadInventoryFlow();
+
   const button = event.target.closest('[data-sales-filter]');
   if (!button) return;
   window.POS_SALES_HISTORY_FILTER = button.dataset.salesFilter;
