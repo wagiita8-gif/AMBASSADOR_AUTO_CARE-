@@ -1129,6 +1129,18 @@ app.post(
         ]
       );
 
+      const stockDifference = physicalQuantity - systemQuantity;
+      if (stockDifference !== 0) {
+        await client.query(
+          `INSERT INTO stock_movements (
+            shop_id, product_id, user_id, movement_type, quantity, notes
+          ) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [shopId, productId, req.user.userId,
+            stockDifference > 0 ? "stock_adjustment_in" : "stock_adjustment_out",
+            Math.abs(stockDifference), `Stock adjustment ID: ${adjustmentResult.rows[0].id}`]
+        );
+      }
+
       await client.query("COMMIT");
       transactionStarted = false;
 
@@ -1206,6 +1218,59 @@ app.get(
 );
 
 // --------------------------------------------------
+// INVENTORY FLOW — CLOUD STOCK INLETS AND OUTLETS
+// --------------------------------------------------
+app.get("/api/shops/:shopId/inventory/flow", authenticateToken,
+  requireShopRole(["owner", "manager", "staff"]), async (req, res) => {
+    const { shopId } = req.params;
+    const from = req.query.from || null;
+    const to = req.query.to || null;
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+    if ((from && !datePattern.test(from)) || (to && !datePattern.test(to)) ||
+        (from && to && from > to)) {
+      return res.status(400).json({ error: "Invalid inventory date range." });
+    }
+    try {
+      const result = await pool.query(
+        `WITH classified AS (
+           SELECT sm.id, sm.product_id, p.name AS product_name, p.sku,
+                  sm.movement_type, sm.quantity, sm.unit_cost, sm.unit_price,
+                  sm.supplier_name, sm.notes, sm.created_at, u.email AS recorded_by,
+                  CASE
+                    WHEN sm.movement_type IN ('purchase','opening_stock','sale_return','sale_void',
+                      'transfer_return','transfer_cancel','stock_adjustment_in') THEN 'in'
+                    WHEN sm.movement_type IN ('sale','transfer','stock_adjustment_out') THEN 'out'
+                    ELSE 'other'
+                  END AS flow_direction
+           FROM stock_movements sm
+           JOIN products p ON p.id = sm.product_id AND p.shop_id = sm.shop_id
+           LEFT JOIN users u ON u.id = sm.user_id
+           WHERE sm.shop_id = $1
+             AND ($2::date IS NULL OR sm.created_at >= $2::date)
+             AND ($3::date IS NULL OR sm.created_at < $3::date + INTERVAL '1 day')
+         )
+         SELECT classified.*,
+                COALESCE(SUM(quantity) FILTER (WHERE flow_direction = 'in') OVER (), 0) AS total_inlets,
+                COALESCE(SUM(quantity) FILTER (WHERE flow_direction = 'out') OVER (), 0) AS total_outlets,
+                COUNT(*) OVER () AS total_movements
+         FROM classified
+         ORDER BY created_at DESC
+         LIMIT 500`,
+        [shopId, from, to]
+      );
+      const movements = result.rows;
+      const inlets = movements.length ? Number(movements[0].total_inlets) : 0;
+      const outlets = movements.length ? Number(movements[0].total_outlets) : 0;
+      const movementCount = movements.length ? Number(movements[0].total_movements) : 0;
+      return res.json({ inlets, outlets, netMovement: inlets - outlets,
+        movementCount, movements });
+    } catch (error) {
+      console.error("Inventory flow error:", error.message);
+      return res.status(500).json({ error: "Could not load inventory flow." });
+    }
+  });
+
+// --------------------------------------------------
 // CREATE NEW PRODUCT
 // --------------------------------------------------
 
@@ -1267,24 +1332,29 @@ if (
 
     try {
       const result = await pool.query(
-           `INSERT INTO products (
-          shop_id,
-          sku,
-          name,
-          selling_price,
-          cost_price,
-          quantity
-        )
-        VALUES ($1, $2, $3, $4, $5, $6)
-        RETURNING id, sku, name, selling_price,
-                  cost_price, quantity, created_at, updated_at`,
+        `WITH new_product AS (
+           INSERT INTO products (
+             shop_id, sku, name, selling_price, cost_price, quantity
+           )
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING *
+         ),
+         opening_movement AS (
+           INSERT INTO stock_movements (
+             shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes
+           )
+           SELECT shop_id, id, $7, 'opening_stock', quantity, cost_price,
+                  'Opening stock for newly created product'
+           FROM new_product
+           WHERE quantity > 0
+           RETURNING product_id
+         )
+         SELECT id, sku, name, selling_price, cost_price, quantity,
+                created_at, updated_at
+         FROM new_product`,
         [
-          shopId,
-          sku.trim(),
-          name.trim(),
-          sellingPrice,
-          initialCostPrice,
-          initialQuantity
+          shopId, sku.trim(), name.trim(), sellingPrice,
+          initialCostPrice, initialQuantity, req.user.userId
         ]
       );
 
@@ -1737,6 +1807,69 @@ async function startServer() {
     await initializePurchaseTables(pool);
     await initializeExpenseTables(pool);
     await initializeTransferTables(pool);
+
+    await pool.query(`
+      INSERT INTO stock_movements (
+        shop_id, product_id, user_id, movement_type, quantity, notes, created_at
+      )
+      SELECT sa.shop_id, sa.product_id, sa.user_id,
+             CASE WHEN sa.physical_quantity > sa.system_quantity
+               THEN 'stock_adjustment_in' ELSE 'stock_adjustment_out' END,
+             ABS(sa.physical_quantity - sa.system_quantity),
+             'Stock adjustment ID: ' || sa.id::text,
+             sa.created_at
+      FROM stock_adjustments sa
+      WHERE sa.physical_quantity <> sa.system_quantity
+        AND NOT EXISTS (
+          SELECT 1 FROM stock_movements sm
+          WHERE sm.shop_id = sa.shop_id AND sm.product_id = sa.product_id
+            AND sm.notes = 'Stock adjustment ID: ' || sa.id::text
+        )
+    `);
+
+    // Reconstruct opening stock for legacy products from current cloud stock
+    // minus all movements already recorded. This is a one-time, idempotent
+    // opening balance; new products record their opening stock at creation.
+    await pool.query(`
+      INSERT INTO stock_movements (
+        shop_id, product_id, user_id, movement_type, quantity, unit_cost, notes, created_at
+      )
+      SELECT p.shop_id, p.id, owner.user_id, 'opening_stock',
+             GREATEST(
+               p.quantity - COALESCE(movement_totals.net_movement, 0),
+               0
+             ),
+             p.cost_price,
+             'Opening stock balance ID: ' || p.id::text,
+             p.created_at
+      FROM products p
+      JOIN LATERAL (
+        SELECT su.user_id
+        FROM shop_users su
+        WHERE su.shop_id = p.shop_id AND su.role = 'owner'
+        ORDER BY su.created_at ASC
+        LIMIT 1
+      ) owner ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT
+          COALESCE(SUM(CASE
+            WHEN movement_type IN ('purchase','opening_stock','sale_return','sale_void',
+              'transfer_return','transfer_cancel','stock_adjustment_in')
+            THEN quantity
+            WHEN movement_type IN ('sale','transfer','stock_adjustment_out')
+            THEN -quantity
+            ELSE 0
+          END), 0) AS net_movement
+        FROM stock_movements
+        WHERE shop_id = p.shop_id AND product_id = p.id
+      ) movement_totals ON TRUE
+      WHERE p.quantity > COALESCE(movement_totals.net_movement, 0)
+        AND NOT EXISTS (
+          SELECT 1 FROM stock_movements sm
+          WHERE sm.shop_id = p.shop_id AND sm.product_id = p.id
+            AND sm.movement_type = 'opening_stock'
+        )
+    `);
     app.listen(PORT, () => {
       console.log(
         `Ambassadors Auto Care API running on port ${PORT}`
