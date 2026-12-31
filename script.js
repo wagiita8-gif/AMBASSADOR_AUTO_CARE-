@@ -492,7 +492,8 @@ async function loadCloudProducts(silent = false) {
         headers: {
           Authorization: `Bearer ${auth.token}`,
           Accept: 'application/json'
-        }
+        },
+        cache: 'no-store'
       }
     );
 
